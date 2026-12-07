@@ -1,0 +1,154 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import { agentConversations } from '@/lib/agent/db/shared'
+
+import { setStep } from './dispatch-claims'
+import { deliverResult, finalStatus } from './dispatch-deliver'
+import { stopTask } from './dispatch-deps'
+import { parkPaused } from './dispatch-slots'
+import { checkProgress, dependenciesOf, startStep } from './dispatch-step'
+import {
+  activeDispatch,
+  bergaRequests,
+  isLive,
+  isSatisfied,
+  isTerminal,
+  LIMITS,
+} from './dispatch-store'
+import { isCrashed, isSettled, settleCrashedStep } from './run-crash'
+import { endIfOverdue, endRepeat } from './until/state'
+
+import type { BergaRequestDoc, StoredStep } from './dispatch-store'
+
+async function expire(doc: BergaRequestDoc) {
+  const reason = 'Timed out: the request passed its time limit.'
+
+  for (const step of doc.steps) {
+    if (isCrashed(step)) await settleCrashedStep(doc, step)
+    if (isTerminal(step.status)) continue
+    if (step.repeat?.attempts.length) {
+      await endRepeat(doc, step, 'time')
+      continue
+    }
+    const unconfirmed = isLive(step) && step.prepared ? await stopTask(doc, step) : undefined
+
+    await setStep(doc, step, [step.status], {
+      status: step.status === 'pending' ? 'skipped' : 'failed',
+      reason: unconfirmed ? `${reason} ${unconfirmed}` : reason,
+    })
+  }
+}
+
+/** Moves one step as far as it can go now; returns whether anything changed. */
+async function moveStep(doc: BergaRequestDoc, step: StoredStep) {
+  if (await endIfOverdue(doc, step)) return true
+  const after = dependenciesOf(doc, step)
+  const waiting = step.status === 'pending' || step.status === 'starting'
+
+  if (step.status === 'pending' && after.some((dep) => !isSatisfied(dep.status) && isSettled(dep)))
+    return setStep(doc, step, ['pending'], {
+      status: 'skipped',
+      reason: 'A step it depends on did not finish.',
+    })
+  if (waiting && after.every((dep) => isSatisfied(dep.status))) return startStep(doc, step)
+  if (step.status === 'running' || step.status === 'waiting' || isCrashed(step))
+    return checkProgress(doc, step)
+
+  return false
+}
+
+/** While paused, a step already repeating is still checked and limited; no attempt starts. */
+async function moveRepeats(doc: BergaRequestDoc) {
+  let changed = false
+
+  for (const step of doc.steps)
+    if (step.repeat && step.status !== 'pending' && step.status !== 'starting')
+      changed = (await moveStep(doc, step)) || changed
+
+  return changed
+}
+
+/** Finishes or expires a request when it is due; returns whether it did. */
+async function settle(doc: BergaRequestDoc) {
+  if (doc.steps.every(isSettled)) {
+    await bergaRequests().updateOne(
+      { _id: doc._id, status: 'running', pausedAt: { $exists: false } },
+      { $set: { status: finalStatus(doc.steps, false), updatedAt: new Date() } },
+    )
+
+    return true
+  }
+  if (doc.expiringAt) return false
+  if (Date.now() <= doc.deadlineAt.getTime()) return false
+  // A question can sit in the owner's Inbox overnight. Give the answer a fresh execution
+  // window. Only check the native request store once the running budget would expire.
+  const pending = await agentConversations().findOne(
+    {
+      userId: doc.userId,
+      teamId: doc.teamId,
+      sessionId: { $in: doc.steps.filter(isLive).map((step) => step.sessionId) },
+      archivedAt: { $exists: false },
+      'inputRequests.status': 'open',
+    },
+    { projection: { _id: 1 } },
+  )
+
+  if (pending) {
+    await bergaRequests().updateOne(
+      { ...activeDispatch(doc), deadlineAt: doc.deadlineAt },
+      { $set: { deadlineAt: new Date(Date.now() + LIMITS.deadlineMs), updatedAt: new Date() } },
+    )
+
+    return true
+  }
+  await claimExpiry(doc)
+
+  return true
+}
+
+async function claimExpiry(doc: BergaRequestDoc) {
+  const claimed = await bergaRequests().findOneAndUpdate(
+    {
+      ...activeDispatch(doc),
+      deadlineAt: doc.deadlineAt,
+      expiringAt: doc.expiringAt ?? { $exists: false },
+    },
+    { $set: { expiringAt: new Date() } },
+    { returnDocument: 'after' },
+  )
+
+  if (claimed) await expire(claimed)
+}
+
+/** What the recovery pass moves. A pause holds the next attempt, never the checks or the limits of the one under way. */
+export const ADVANCING = {
+  status: 'running' as const,
+  $or: [{ pausedAt: { $exists: false } }, { 'steps.repeat.phase': { $exists: true } }],
+}
+
+/**
+ * Brings a request up to date: skips steps whose inputs failed, starts the ones
+ * now free, reads progress, and finishes it. Safe to run from anywhere, any number of times.
+ */
+export async function advance(id: string, opts: { inline?: boolean } = {}) {
+  for (let pass = 0; pass <= LIMITS.steps * 2 + 2; pass++) {
+    const doc = await bergaRequests().findOne({ _id: id })
+
+    if (!doc) return
+    if (doc.status !== 'running') return deliverResult(doc, opts)
+    if (doc.pausedAt) {
+      if (await moveRepeats(doc)) continue
+
+      return parkPaused(doc)
+    }
+    if (await settle(doc)) continue
+    if (doc.expiringAt) {
+      if (Date.now() - doc.expiringAt.getTime() < LIMITS.startLeaseMs) return
+      await claimExpiry(doc)
+      continue
+    }
+    let changed = false
+
+    for (const step of doc.steps) changed = (await moveStep(doc, step)) || changed
+    if (!changed) return
+  }
+}

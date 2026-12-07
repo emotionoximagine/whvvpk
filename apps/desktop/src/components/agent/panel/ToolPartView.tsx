@@ -1,0 +1,215 @@
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { Collapsible } from '@base-ui/react/collapsible'
+import clsx from 'clsx'
+import { ChevronRight, ShieldCheck, Terminal, Wrench } from 'lucide-react'
+import { useContext, useState } from 'react'
+
+import { t } from '../../../i18n'
+import { readActed } from '../../../mexerica/act-alone/acted'
+import { ActedLine } from '../../../mexerica/act-alone/ActedLine'
+import { detailsInput } from '../../../mexerica/chat/approval-copy'
+import { readCreatedItem } from '../../../mexerica/chat/created-item'
+import { CreatedItemLine } from '../../../mexerica/chat/CreatedItemLine'
+import { ottoApprovalShowsPost } from '../../../mexerica/otto/tool-labels'
+import { OttoApprovalPost } from '../../../mexerica/otto/OttoApprovalPost'
+import { ConnectorDiagnostic } from '../../../mexerica/chat-connect/ConnectorDiagnostic'
+import {
+  isCatalogExecution,
+  readConnectorDiagnostic,
+} from '../../../mexerica/chat-connect/connector-diagnostic'
+
+import { ApprovalCardsContext } from './decisionAnswers'
+import { StoredApproval } from './StoredApproval'
+import { AuthorizationApprovalActions } from './AuthorizationActions'
+import { CodeSection, CommandTerminalView } from './CommandTerminalView'
+import { disclosureControlClass, LoadingText, ToolElapsedBadge } from './partChrome'
+import { describeAutoAuthorization } from './parts'
+import {
+  extractCommandOutput,
+  getCommandFromInput,
+  getToolErrorText,
+  getToolLabel,
+  isCommandTool,
+} from './toolPartUtils'
+
+import type { ToolPart } from './parts'
+
+export function ToolPartView({
+  part,
+  now,
+  initiallyOpen = false,
+}: {
+  part: ToolPart
+  now: number
+  /** Start with the details shown — a run of one call opens straight to them. */
+  initiallyOpen?: boolean
+}) {
+  // An approval request for a command opens itself; a finished command collapses again.
+  // Mexerica: any other call keeps its details folded; its approval card says what it does (MEP-983).
+  // Mexerica: a post to publish or schedule opens too, so the whole text is seen before approving.
+  const [open, setOpen] = useState(
+    (initiallyOpen || part.state === 'approval-requested') &&
+      (isCommandTool(part) || ottoApprovalShowsPost(part.toolName)),
+  )
+  const card = useContext(ApprovalCardsContext).get(part.toolCallId)
+  const storedEnd = card && card.status !== 'waiting' && card.status !== 'finished'
+  const approvalOpen = !card || (card.status === 'waiting' && card.canAnswer)
+  const done = storedEnd || part.state === 'output-available' || part.state === 'output-error'
+  const label = getToolLabel(part)
+  const commandTool = isCommandTool(part)
+  const hasLiveOutput = Boolean(part.liveOutput?.stdout || part.liveOutput?.stderr)
+  const catalog = done && commandTool && isCatalogExecution(getCommandFromInput(part.input))
+  const payload = catalog
+    ? extractCommandOutput(part.output).stdout || part.errorText
+    : part.errorText
+  const diagnosis =
+    done && !storedEnd && (!commandTool || catalog)
+      ? (readConnectorDiagnostic(part.output) ?? readConnectorDiagnostic(payload))
+      : null
+
+  const [openedFor, setOpenedFor] = useState({
+    commandTool,
+    done,
+    state: part.state,
+    id: part.toolCallId,
+    hasLiveOutput,
+  })
+
+  if (
+    openedFor.commandTool !== commandTool ||
+    openedFor.done !== done ||
+    openedFor.state !== part.state ||
+    openedFor.id !== part.toolCallId ||
+    openedFor.hasLiveOutput !== hasLiveOutput
+  ) {
+    setOpenedFor({
+      commandTool,
+      done,
+      state: part.state,
+      id: part.toolCallId,
+      hasLiveOutput,
+    })
+    if (part.state === 'approval-requested' && commandTool) setOpen(true)
+    else if (commandTool && done) setOpen(false)
+    else if (commandTool && hasLiveOutput && !openedFor.hasLiveOutput) setOpen(true)
+  }
+
+  if (diagnosis && diagnosis.provider === (catalog ? 'mexerica_plugins' : 'mcp'))
+    return <ConnectorDiagnostic key={part.toolCallId} initial={diagnosis} />
+  // Mexerica: a task, contact or note the agent created reads as one line (MEP-983).
+  const created = part.state === 'output-available' && readCreatedItem(part.toolName, part.output)
+
+  if (created) return <CreatedItemLine item={created} />
+  // Mexerica: a new name or face set without asking reads as one line too, with its undo (MEP-1707).
+  const acted = part.state === 'output-available' && readActed(part.toolName, part.output)
+
+  if (acted) return <ActedLine item={acted} />
+
+  return (
+    <div className="text-[12.5px]" data-tool-call-id={part.toolCallId}>
+      <button
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          setOpen((v) => !v)
+        }}
+        onClick={(event) => {
+          if (event.detail !== 0) return
+          setOpen((v) => !v)
+        }}
+        className={clsx(
+          disclosureControlClass,
+          'group inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-tertiary transition-colors hover:text-secondary',
+        )}
+      >
+        {!done ? (
+          <>
+            {commandTool ? (
+              <Terminal className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2} />
+            ) : (
+              <Wrench className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2} />
+            )}
+            <LoadingText className="min-w-0 truncate text-left">{label}</LoadingText>
+            <ToolElapsedBadge part={part} now={now} />
+          </>
+        ) : (
+          <>
+            {commandTool ? (
+              <Terminal className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2} />
+            ) : (
+              <Wrench className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2} />
+            )}
+            <span className="min-w-0 truncate text-left">{label}</span>
+            <ToolElapsedBadge part={part} now={now} />
+          </>
+        )}
+        <ChevronRight
+          className={clsx(
+            'w-3.5 h-3.5 flex-shrink-0 transition-all',
+            open ? 'rotate-90 opacity-60' : 'opacity-0 group-hover:opacity-60',
+          )}
+          strokeWidth={1.8}
+        />
+      </button>
+      {/* Do not merely CSS-hide this subtree. CodeSection formats arbitrary
+          output eagerly, and historical log results can be several MB; the
+          Collapsible panel unmounts once its closing transition ends. */}
+      <Collapsible.Root open={open}>
+        <Collapsible.Panel className="t-acc-collapsible">
+          <div className="pt-2.5 space-y-1.5">
+            {part.authorization?.decision === 'allow' && part.authorization.triggeredBy && (
+              <div className="flex items-start gap-1.5 rounded-md border border-line-control/70 bg-surface-muted px-2.5 py-1.5 text-[11.5px] leading-4 italic text-tertiary">
+                <span className="flex h-4 flex-shrink-0 items-center">
+                  <ShieldCheck className="h-3 w-3" strokeWidth={2} />
+                </span>
+                <span>{describeAutoAuthorization(part.authorization.triggeredBy)}</span>
+              </div>
+            )}
+            {(part.approval?.approved !== undefined || part.authorization?.resolved) && (
+              <div className="flex items-start gap-1.5 rounded-md border border-line-control/70 bg-surface-muted px-2.5 py-1.5 text-[11.5px] leading-4 italic text-tertiary">
+                <span className="flex h-4 flex-shrink-0 items-center">
+                  <ShieldCheck className="h-3 w-3" strokeWidth={2} />
+                </span>
+                <span>
+                  {(part.approval?.approved ?? part.authorization?.resolved === 'approved')
+                    ? t('You approved this command.')
+                    : t('You declined this command.')}
+                </span>
+              </div>
+            )}
+            {commandTool ? (
+              <CommandTerminalView part={storedEnd ? { ...part, errorText: undefined } : part} />
+            ) : (
+              <>
+                {ottoApprovalShowsPost(part.toolName) ? (
+                  <OttoApprovalPost input={part.input} />
+                ) : (
+                  detailsInput(part.input) !== undefined && (
+                    <CodeSection label={t('Input')} value={detailsInput(part.input)} />
+                  )
+                )}
+                {part.output !== undefined && (
+                  <CodeSection label={t('Output')} value={part.output} />
+                )}
+                {part.errorText && !storedEnd && (
+                  <CodeSection label={t('Error')} value={getToolErrorText(part)} />
+                )}
+              </>
+            )}
+          </div>
+        </Collapsible.Panel>
+      </Collapsible.Root>
+      {card && storedEnd && <StoredApproval key={card.waitId} card={card} />}
+      {part.state === 'approval-requested' && approvalOpen && (
+        <AuthorizationApprovalActions
+          toolCallId={part.toolCallId}
+          nativeApprovalId={part.approval?.hasNativeCuaSummary ? part.approval.id : undefined}
+          explainId={part.approval?.explainable ? part.approval.id : undefined}
+          reason={part.authorization?.reason}
+          risk={part.approval?.risk}
+          automation={part.approval?.automation}
+          action={label}
+        />
+      )}
+    </div>
+  )
+}

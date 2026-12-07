@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_computer_alerts">コンピュータの通知</string>
+    <string name="computer_notifications_intro_title">必要な通知を選ぶ</string>
+    <string name="computer_notifications_intro">必要なコンピュータだけをフォロー。他のコンピュータからは通知されません。</string>
+    <string name="computer_notifications_empty">このチームにはコンピュータがありません。</string>
+    <string name="computer_notifications_help">初期設定ではオフです。選択したコンピュータが2分間オフラインになったときと、再接続したときに通知します。自分のアカウントにのみ適用されます。</string>
+    <string name="computer_notifications_online">オンライン</string>
+    <string name="computer_notifications_offline">オフライン</string>
+    <string name="account_notifications">通知</string>
+    <string name="computer_notifications_load_failed">コンピュータを読み込めませんでした。</string>
+    <string name="computer_access_title">コンピューターへのアクセス</string>
+    <string name="computer_access_intro_title">Bot が確認なしでできること</string>
+    <string name="computer_access_intro">自分のコンピューターでは既定でオン、チームのコンピューターではオフです。ここでオンにしたことは、離席中に Bot が自分で行います。オフのことは先にチャットで確認し、あなたの返事がない限り何も実行しません。</string>
+    <string name="computer_access_empty">このチームで管理しているコンピューターはありません。</string>
+    <string name="computer_access_help">スマートフォンでコンピューターの画面を操作している間、Bot は一時停止します。ターンを止めると、このコンピューターへのアクセスはすぐに切れます。</string>
+    <string name="computer_access_screen">画面を見る</string>
+    <string name="computer_access_screen_body">Bot はこの画面にあるものを見て、ウィンドウを読めます。スクリーンショットで画面の内容がチャットに送られることがあります。</string>
+    <string name="computer_access_apps">アプリを開いて使う</string>
+    <string name="computer_access_apps_body">Bot はこのコンピューターのアプリをクリックして入力できます。開いているものの中で、あなたの代わりに操作します。</string>
+    <string name="computer_access_terminal">ターミナルを使う</string>
+    <string name="computer_access_terminal_body">Bot はこのコンピューターのターミナルでコマンドを実行できます。コマンドはファイルを読んだり、変更したり、削除したりできます。</string>
+    <string name="computer_access_load_failed">コンピューターを読み込めませんでした。</string>
+    <string name="account_computer_access">コンピューターへのアクセス</string>
+</resources>

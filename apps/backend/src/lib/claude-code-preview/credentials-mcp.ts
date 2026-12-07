@@ -1,0 +1,326 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint-disable max-lines -- the origin's file plus the Mexerica changes */
+// The Claude Code runtime's credentials MCP surface: list what the
+// conversation has selected, then fetch one value. The value fetch is injected
+// as `vend` (an internal dispatch to the existing per-provider vending routes)
+// so this module carries no authorization logic of its own — the routes' gate
+// is the gate.
+import { waitPastSessionCutoffs } from '@/lib/internal-token/revocation'
+import { selectedConversationMcpServers } from '@/lib/mcp/session-servers'
+import { logEvent } from '@/lib/observability'
+import { botPacksForTurn } from '@/mexerica/bot-packs/context'
+import { nextPromptRuntimeEnv } from '@/mexerica/next-prompt/store'
+
+import { listSelectedCredentials } from './credential-listing'
+import { hiddenSkills } from './hidden-skills'
+import { mintPreviewMcpToken } from './mcp-token'
+import { runtimeBackendUrl } from './runtime-backend-url'
+import { skillSyncEnv } from './runtime-skills-token'
+
+import type { AgentSessionOrigin } from '@/lib/agent/message-origin'
+import type { PreviewSessionAccess } from '@/lib/mcp/session-servers'
+import type { TokenProvenance } from '@/mexerica/connector-provenance-format'
+import type { runtimeMcpCatalog } from '@/mexerica/mcp-discovery/runtime-catalog'
+
+export {
+  CREDENTIALS_MCP_SURFACE,
+  credentialsMcpTools,
+  type CredentialVend,
+} from './credentials-mcp-surface'
+
+/**
+ * The MCP servers attached to one conversation's Claude Code session: the
+ * credentials surface and Nuphos's native tools, both on this backend. The
+ * bearer is a short-lived token scoped to exactly this (session, team) mount —
+ * never the user's general token, because the runtime endpoint it travels to
+ * is team-admin-configurable. Empty when no sandbox-reachable base URL is
+ * configured.
+ */
+// A runtime in this cluster reaches the backend Service directly — the public
+// URL sits behind Cloudflare, whose 100s proxy timeout kills chunked decision
+// waits and adds a pointless egress round-trip. A runtime elsewhere cannot
+// resolve that name at all, so it is handed the public base instead.
+export function previewMcpBaseUrl(external?: boolean, backendUrl?: string): string | undefined {
+  return backendUrl ?? runtimeBackendUrl(external)
+}
+
+// Every turn on such a runtime would hit this, so say it once per process.
+let warnedNoPublicBackendUrl = false
+
+export function resetNoPublicBackendUrlWarningForTest(): void {
+  warnedNoPublicBackendUrl = false
+}
+
+function warnNoPublicBackendUrl(): void {
+  if (warnedNoPublicBackendUrl) return
+  warnedNoPublicBackendUrl = true
+  logEvent('warn', 'agent.mcp.public_backend_url_missing', {
+    message:
+      'A session on an external runtime gets no Nuphos MCP servers (nuphos-tools, ' +
+      'nuphos-credentials) because this backend has no URL that runtime can reach. ' +
+      'Set NUPHOS_PUBLIC_BACKEND_URL to an https URL, or http on localhost for local development.',
+  })
+}
+
+export function previewSessionEnv(args: {
+  base: string
+  token: string
+  conversationId: string
+  teamId: string
+  /** Whose personal skills this turn may load, if anyone's. */
+  personalSkillsOf?: string
+  /** Names a HOME other than the owner's: a teammate's own, or the automated turns' one. */
+  sessionActor?: string
+  sessionHomeEpoch?: number
+}): Record<string, string> {
+  return {
+    ...skillSyncEnv(args.teamId, args.personalSkillsOf, args.base),
+    // Native skills share the classic setup scripts. Give those scripts the
+    // same variable names they already understand, but with the narrowly
+    // scoped preview bearer rather than a user's general Nuphos token.
+    NUPHOS_TOKEN: args.token,
+    NUPHOS_BACKEND_URL: args.base,
+    NUPHOS_SESSION_ID: args.conversationId,
+    NUPHOS_SESSION_HOME_EPOCH: String(args.sessionHomeEpoch ?? 0),
+    ...(args.sessionActor ? { NUPHOS_SESSION_ACTOR: args.sessionActor } : {}),
+    // Skills address team-scoped routes as /teams/$TEAM/...
+    TEAM: args.teamId,
+    NUPHOS_TEAM_ID: args.teamId,
+  }
+}
+
+// CLIs rank credentials in the environment above the files a connector's setup
+// script writes, so ones the runtime already carries (an instabox Vault item, a
+// shell export) would beat the connector the conversation selected. Clear them
+// for the selected providers only: without a connector, the runtime's own stay.
+// Empty reads as unset; an empty AWS_PROFILE does not, so it names the profile
+// the aws skill writes.
+const CONNECTOR_ENV: Record<string, Record<string, string>> = {
+  aws: {
+    AWS_ACCESS_KEY_ID: '',
+    AWS_SECRET_ACCESS_KEY: '',
+    AWS_SESSION_TOKEN: '',
+    AWS_PROFILE: 'default',
+  },
+  github: { GH_TOKEN: '', GITHUB_TOKEN: '' },
+}
+
+function connectorEnv(providers: string[]): Record<string, string> {
+  return Object.fromEntries(
+    providers.flatMap((provider) => Object.entries(CONNECTOR_ENV[provider] ?? {})),
+  )
+}
+
+// A teammate's own turn runs in their HOME. Everything else, including
+// automated turns, acts as the session owner and runs in the owner's.
+export function previewSessionActor(
+  userId: string,
+  conversationOwnerUserId: string,
+  humanTurn?: boolean,
+): string | undefined {
+  return humanTurn && userId !== conversationOwnerUserId ? userId : undefined
+}
+
+export type PreviewSessionAccessOptions = {
+  renewal?: boolean
+  engine?: import('@/mexerica/engine/actions').ChatGrant
+  coordinationOnly?: boolean
+  external?: boolean
+  backendUrl?: string
+  /** The actor sent this turn's message; otherwise the turn acts as the session owner. */
+  humanTurn?: boolean
+  turnProvenance?: TokenProvenance // Server-resolved turn provenance minted into JWT (MEP-900)
+  ownerRequestId?: string // Live ownerRequestId bound at turn start (MEP-900)
+  turnKey?: string
+  turnOrigin?: AgentSessionOrigin
+  /** From `nuphosToolsVersion`; a change makes the runtime respawn an idle agent. */
+  toolsVersion?: string
+  /** Set for a sub-agent thread: its tokens name the parent as the RFC 8693 actor. */
+  parentSessionId?: string
+  sessionHomeEpoch?: number
+  /** A Bot's own session, which it resumes for weeks. */
+  bot?: boolean
+  agentRuntime?: string // Antigravity is held to the tool-declaration budget
+  includeCustomMcp?: boolean
+  catalog?: { turn: Parameters<typeof runtimeMcpCatalog.prepare>[2]; coreBytes: number }
+}
+
+export async function previewSessionAccess(
+  conversationId: string,
+  teamId: string,
+  userId: string,
+  conversationOwnerUserId = userId,
+  options?: PreviewSessionAccessOptions,
+): Promise<PreviewSessionAccess> {
+  const baseEnv = { NUPHOS_TEAM_ID: teamId, NUPHOS_SESSION_ID: conversationId }
+
+  if (options?.agentRuntime === 'mexerica-engine' && !options.engine)
+    return { mcpServers: [], notices: [], runtimeEnv: baseEnv }
+  const base = previewMcpBaseUrl(options?.external, options?.backendUrl)
+  const nextPromptEnv = await nextPromptRuntimeEnv(conversationId, teamId, options)
+
+  if (!base && options?.external) warnNoPublicBackendUrl()
+  if (!base || !userId)
+    return {
+      mcpServers: [],
+      notices: [],
+      ...(Object.keys(nextPromptEnv).length ? { runtimeEnv: nextPromptEnv } : {}),
+    }
+  const mount = `${base.endsWith('/') ? base.slice(0, -1) : base}/agent-sessions/${conversationId}/teams/${teamId}`
+
+  // Cutoffs only move up, so a token minted in the second the session was
+  // archived would stay revoked: mint past it. Best effort, it only costs a turn.
+  await waitPastSessionCutoffs([conversationId]).catch(() => {})
+  const token = await mintPreviewMcpToken({
+    userId,
+    conversationOwnerUserId,
+    sessionId: conversationId,
+    teamId,
+    apiOrigin: base,
+    ...(options?.renewal ? { ttlSec: 8 * 60 * 60 } : {}),
+    humanTurn: options?.humanTurn,
+    ...(options?.turnProvenance ? { provenance: options.turnProvenance } : {}),
+    ...(options?.ownerRequestId ? { ownerRequestId: options.ownerRequestId } : {}),
+    ...(options?.turnKey ? { turnKey: options.turnKey } : {}),
+    ...(options?.turnOrigin ? { turnOrigin: options.turnOrigin } : {}),
+    engine: options?.engine,
+    coordinationOnly: options?.coordinationOnly,
+    ...(options?.parentSessionId ? { actor: `session:${options.parentSessionId}` } : {}),
+  })
+  const headers = [{ name: 'Authorization', value: `Bearer ${token}` }]
+
+  if (options?.engine)
+    return { mcpServers: [], notices: [], runtimeEnv: { NUPHOS_TOKEN: token, ...baseEnv } }
+  if (options?.coordinationOnly) {
+    const tools = options.toolsVersion ? `?tools=${options.toolsVersion}` : ''
+
+    return {
+      mcpServers: [
+        { name: 'nuphos-tools', type: 'http', url: `${mount}/mcp-tools${tools}`, headers },
+      ],
+      notices: [],
+      // The runtime's MCP bridge renews this tools-only bearer from the credential file.
+      runtimeEnv: {
+        NUPHOS_BACKEND_URL: base,
+        NUPHOS_TOKEN: token,
+        ...baseEnv,
+        NUPHOS_SESSION_HOME_EPOCH: String(options.sessionHomeEpoch ?? 0),
+        CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+        ...nextPromptEnv,
+      },
+    }
+  }
+  // Read before anything it narrows, so the servers, connections and skills below share one view.
+  const packs = await botPacksForTurn({
+    sessionId: conversationId,
+    teamId,
+    turn: options?.turnKey,
+    begin: options?.includeCustomMcp !== false,
+    guest: userId !== conversationOwnerUserId,
+  })
+  const selected = await listSelectedCredentials(
+    {
+      userId,
+      sessionId: conversationId,
+      ...(conversationOwnerUserId !== userId ? { conversationOwnerUserId } : {}),
+      ...(options?.turnKey ? { turnKey: options.turnKey } : {}),
+    },
+    teamId,
+    options?.agentRuntime,
+  ).catch(() => [])
+  // Skill discovery only. No plugin credentials enter the session environment.
+  const coding =
+    options?.bot && userId === conversationOwnerUserId
+      ? await import('@/mexerica/plugins/runtime')
+          .then(({ codingProviders }) => codingProviders({ teamId, userId }, conversationId))
+          .catch(() => [])
+      : []
+  const catalogTurn = options?.catalog
+  const catalog =
+    catalogTurn && options?.agentRuntime === 'antigravity'
+      ? await import('@/mexerica/mcp-discovery/runtime-catalog')
+          .then(({ runtimeMcpCatalog }) => {
+            const discovery = runtimeMcpCatalog.prepare(
+              token,
+              new URL(`${mount}/mcp-servers/catalog`).pathname,
+              catalogTurn.turn,
+            )
+
+            if (discovery) return { discovery, reservedBytes: catalogTurn.coreBytes }
+          })
+          .catch(() => undefined)
+      : undefined
+  const custom =
+    options?.includeCustomMcp === false
+      ? { servers: [], notices: [] }
+      : await selectedConversationMcpServers({
+          conversationId,
+          teamId,
+          agentRuntime: options?.agentRuntime,
+          turnKey: options?.turnKey,
+          proxy: {
+            baseUrl: `${mount}/mcp-servers`,
+            authorization: `Bearer ${token}`,
+          },
+          ...catalog,
+        })
+  const official =
+    options?.includeCustomMcp === false
+      ? []
+      : await import('@/mexerica/official-mcp/session')
+          .then(({ officialConversationMcpServers }) =>
+            officialConversationMcpServers({
+              teamId,
+              userId,
+              conversationOwnerUserId,
+              conversationId,
+              agentRuntime: options?.agentRuntime,
+              mount,
+              authorization: `Bearer ${token}`,
+              turnKey: options?.turnKey,
+            }),
+          )
+          .catch(() => [])
+
+  return {
+    mcpServers: [
+      { name: 'nuphos-credentials', type: 'http', url: `${mount}/mcp`, headers },
+      {
+        name: 'nuphos-tools',
+        type: 'http',
+        url: options?.toolsVersion
+          ? `${mount}/mcp-tools?tools=${options.toolsVersion}`
+          : `${mount}/mcp-tools`,
+        headers,
+      },
+      ...custom.servers,
+      ...official,
+    ],
+    notices: custom.notices,
+    ...(packs?.catalogBlock ? { packCatalog: packs.catalogBlock } : {}),
+    runtimeEnv: {
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', // Nuphos memory replaces Claude Code's own
+      ...connectorEnv(selected.map((entry) => entry.provider)),
+      NUPHOS_HIDDEN_SKILLS: [
+        ...hiddenSkills(selected, coding),
+        ...(packs?.hiddenSkills ?? []),
+      ].join(','),
+      ...previewSessionEnv({
+        base,
+        token,
+        conversationId,
+        teamId,
+        // Personal skills come only on the owner's own turns: a guest's turn gets none, so
+        // nobody's skills are written into a conversation home that belongs to someone else.
+        personalSkillsOf: userId === conversationOwnerUserId ? userId : undefined,
+        sessionActor: previewSessionActor(userId, conversationOwnerUserId, options?.humanTurn),
+        sessionHomeEpoch: options?.sessionHomeEpoch,
+      }),
+      // Every session compacts at 200k, not the model's full window (the ~57k fixed prompt
+      // needs the headroom, #3970, #4195); a Bot skips the next-prompt suggestion nobody sees.
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000',
+      ...nextPromptEnv,
+    },
+  }
+}

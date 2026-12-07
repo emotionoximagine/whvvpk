@@ -1,0 +1,69 @@
+# Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+[package]
+name = "nuphos-cli"
+version = "0.40.0"
+edition = "2021"
+rust-version = "1.89"
+license = "Apache-2.0"
+publish = false
+description = "Terminal client for Mexerica agent conversations"
+
+[[bin]]
+name = "mexerica"
+path = "src/main.rs"
+
+# The old command name, kept working for now; it says so on a terminal.
+[[bin]]
+name = "nuphos"
+path = "src/main.rs"
+
+[features]
+mexerica-engine = []
+
+[dependencies]
+aes-gcm = "0.11"
+anyhow = "1"
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+base64 = "0.22"
+clap = { version = "4", features = ["derive", "env"] }
+crossterm = { version = "0.29", features = ["event-stream"] }
+futures-util = "0.3"
+hpke = { version = "0.15", default-features = false, features = ["aes", "alloc", "getrandom", "x25519"] }
+open = "5"
+rand = "0.10"
+ratatui = "0.30"
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "stream", "rustls"] }
+ring = "0.17"
+# Only for its features: offer the hybrid post-quantum key exchange first (#5786).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.11"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time", "sync"] }
+unicode-normalization = "0.1"
+unicode-width = "0.2"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+
+# The session token lives in the OS credential store, where the desktop app reads it too:
+# the login keychain on macOS, Credential Manager on Windows, the Secret Service on Linux.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring-core = "1"
+windows-native-keyring-store = "1"
+
+# Pure Rust D-Bus, so the static musl build needs no libdbus.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring-core = "1"
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

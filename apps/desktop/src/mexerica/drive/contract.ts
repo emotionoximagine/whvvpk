@@ -1,0 +1,144 @@
+export const DRIVE_BROWSER = 'browse:'
+
+const TEAM_FOLDER = `${DRIVE_BROWSER}folder:`
+
+/** The rail's Drive opened at a folder of the team's Drive. */
+export const driveFolderFilter = (folder: string) => `${TEAM_FOLDER}${folder}`
+
+/** What an address of the rail's Drive opens: a team folder, a document, or neither. */
+export function driveBrowserIntent(filter: string): { documentId: string; folder?: string } {
+  return filter.startsWith(TEAM_FOLDER)
+    ? { documentId: '', folder: filter.slice(TEAM_FOLDER.length) }
+    : { documentId: filter.slice(DRIVE_BROWSER.length) }
+}
+
+export type DriveScope = 'personal' | 'team' | 'group' | 'bot'
+export type DriveTarget = { scope: DriveScope; ref?: string }
+export type DriveGrant = { kind: 'user' | 'bot'; id: string; role: 'reader' | 'editor' }
+export type DriveEntry = DriveTarget & {
+  id: string
+  title: string
+  folder: string
+  version: number
+  updatedAt: string
+  ownerId: string
+  template: boolean
+  publishedVersion?: number
+  archived: boolean
+  canEdit: boolean
+  canManage: boolean
+  canPublish: boolean
+  /** The group's owner left the team: read-only until its documents move to the team owner. */
+  payerLeft?: boolean
+  /** The reader pays for the document and may move its files to their place. */
+  canMove?: boolean
+  /** How many old copies a move left, until the payer confirms their removal. */
+  leftovers?: number
+}
+/** What ⌘K finds; `unread` is how many Wiki pages were judged by their title alone. */
+export type DriveFound = {
+  total: number
+  unread: number
+  items: Pick<DriveEntry, 'id' | 'title' | 'folder' | 'updatedAt'>[]
+}
+export type DriveVersion = { version: number; title: string; author: string; createdAt: string }
+export type DriveComment = {
+  id: string
+  version: number
+  author: string
+  text: string
+  quote?: string
+  createdAt: string
+}
+/** Where the open revision is kept, from a server that announces `driveOwnPlace`. */
+export type DrivePlace = 'own' | 'computer' | 'operator' | 'server'
+export type DriveHost = { id: string; label: string; state: 'ready' | 'outdated' | 'off' }
+export type DriveDoc = DriveEntry & {
+  place?: DrivePlace
+  /** The computer's name, when `place` is a computer. */
+  placeLabel?: string
+  /** The computer is the reader's own. */
+  placeMine?: true
+  /** Present only on the current human document view. */
+  sequence?: number
+  /** Wiki-only capability for a team admin to withdraw this snapshot. */
+  withdrawKey?: string
+  content: string
+  versions: DriveVersion[]
+  comments: DriveComment[]
+  grants: DriveGrant[]
+}
+export type DriveInput = DriveTarget & {
+  title: string
+  content: string
+  folder: string
+  template: boolean
+  /** The payer's computer for their first document there, after `drive_choose_host`. */
+  host?: string
+}
+export type DriveAction =
+  | {
+      action: 'edit'
+      title: string
+      content: string
+      folder: string
+      template: boolean
+      automatic?: boolean
+    }
+  | { action: 'comment'; text: string; quote?: string }
+  | { action: 'share'; grants: DriveGrant[]; expectedSequence: number }
+  | { action: 'publish' | 'unpublish' | 'archive' | 'restore'; expectedSequence: number }
+export type DriveChoice = { id: string; name: string }
+export type DriveChoices = { bots: DriveChoice[]; users: DriveChoice[]; groups: DriveChoice[] }
+export type EditorProps = {
+  doc: DriveDoc
+  teamId: string
+  choices: DriveChoices
+  wiki: boolean
+  onChange: (doc: DriveDoc) => void
+  onClose: () => void
+  onAsk: (botId: string, prompt: string) => void
+  /** Opens with the sharing panel, as asked from the list. */
+  sharing?: boolean
+}
+
+export const MAX_DRIVE_UPLOAD = 100 * 1024 * 1024
+
+export type DriveRecovery = { id: string; title: string } & (
+  | { withdrawKey: string }
+  | { version: number; sequence: number; grants: DriveGrant[]; publishedVersion?: number }
+)
+
+export type DriveOperation =
+  | { kind: 'access'; id: string; wiki: boolean }
+  | { kind: 'capabilities' }
+  | { kind: 'choices' }
+  | { kind: 'hosts' }
+  | { kind: 'list'; wiki: boolean; query?: string }
+  | { kind: 'search'; wiki: boolean; query: string }
+  | { kind: 'read'; id: string; version?: number | 'wiki' }
+  | { kind: 'create'; input: DriveInput }
+  | { kind: 'withdraw'; id: string; withdrawKey: string }
+  | { kind: 'move' | 'confirmMove'; id: string; expectedSequence: number }
+  | { kind: 'change'; id: string; version: number; change: DriveAction }
+  | { kind: 'files'; target: DriveTarget; folder: string }
+  | { kind: 'download'; target: DriveTarget; id: string; name: string }
+  | { kind: 'trash'; target: DriveTarget }
+  | { kind: 'changeFile'; target: DriveTarget; id: string; folder?: string; name?: string }
+  | { kind: 'trashFile' | 'restoreFile'; target: DriveTarget; id: string }
+  | { kind: 'createFolder' | 'deleteFolder'; target: DriveTarget; folder: string }
+  | { kind: 'renameFolder'; target: DriveTarget; folder: string; to: string }
+  | { kind: 'browser' }
+  | { kind: 'browserFiles'; target: DriveTarget; folder: string }
+  | { kind: 'browserDocuments' }
+  | {
+      kind: 'upload'
+      target: DriveTarget
+      folder: string
+      name: string
+      contentType: string
+      bytes: ArrayBuffer
+    }
+
+export type DriveResponse =
+  { ok: true; value: unknown } | { ok: false; status: number; message: string }

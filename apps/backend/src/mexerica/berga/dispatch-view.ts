@@ -1,0 +1,42 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import type {
+  BergaReasonCode,
+  BergaRequestStatus,
+  BergaRoute,
+  BergaStepStatus,
+} from './dispatch-store'
+import type { BergaOutcomeKind } from './step-outcome'
+import type { BergaUntilView } from './until/view'
+
+export type BergaStepOutcomeView = {
+  kind: BergaOutcomeKind
+  summary: string
+  evidence?: string
+  remaining?: string
+  at: string
+}
+
+export type BergaRequestView = {
+  id: string
+  title: string
+  status: BergaRequestStatus
+  createdAt: string
+  updatedAt: string
+  originSessionId: string
+  canStop: boolean
+  steps: {
+    index: number
+    botId: string
+    title: string
+    status: BergaStepStatus
+    sessionId?: string
+    canOpenInterruptedTask?: true
+    reason?: string
+    reasonCode?: BergaReasonCode
+    outcome?: BergaStepOutcomeView
+    /** The condition a repeating step waits for, its limits and its attempts; absent for any other step. */
+    until?: BergaUntilView
+    held?: true
+    route?: Omit<BergaRoute, 'receiptId'>
+  }[]
+}

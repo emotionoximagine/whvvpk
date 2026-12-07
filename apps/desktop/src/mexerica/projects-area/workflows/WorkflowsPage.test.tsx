@@ -1,0 +1,1134 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+import assert from 'node:assert/strict'
+
+import { notifyManager } from '@tanstack/react-query'
+import { afterEach, beforeEach, mock, test } from 'bun:test'
+import { Window } from 'happy-dom'
+import { act, createElement } from 'react'
+
+import type { ProjectOperation, ProjectResponse } from '../../projects/contract'
+import type { Workflow, WorkflowRepairStep, WorkflowRun, WorkflowsOperation } from './contract'
+
+const dom = new Window()
+const browser: Record<string, unknown> = {
+  window: dom,
+  navigator: dom.navigator,
+  IS_REACT_ACT_ENVIRONMENT: true,
+}
+
+for (const key of Object.getOwnPropertyNames(dom))
+  if (!(key in globalThis)) browser[key] = Reflect.get(dom, key)
+for (const [key, value] of Object.entries(browser))
+  Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
+dom.localStorage.setItem('nuphos.locale', 'pt-BR')
+notifyManager.setScheduler(queueMicrotask)
+
+const team = 'team-a'
+const projectId = '00000000-0000-4000-8000-000000000001'
+const owner = 'owner'
+const at = '2026-12-20T12:00:00.000Z'
+const ops: WorkflowsOperation[] = []
+const messages: string[] = []
+const opened: string[] = []
+let failures: Partial<
+  Record<WorkflowsOperation['kind'], { status: number; code: string; message: string }>
+> = {}
+const project = {
+  id: projectId,
+  name: 'Loja',
+  folder: 'Mexerica/loja',
+  repos: [],
+  instructions: '',
+  visibility: 'team' as const,
+  memberIds: [],
+  createdBy: owner,
+  canEdit: true,
+  revision: 1,
+}
+const stageAgent = {
+  key: 'work',
+  title: 'Trabalho',
+  kind: 'agent_step' as const,
+  timeoutMinutes: 60,
+  instructions: 'Faça o trabalho',
+}
+const stageApproval = {
+  key: 'approve',
+  title: 'Aprovar',
+  kind: 'human_approval' as const,
+  timeoutMinutes: 1_440,
+  prompt: 'Aprovar o deploy?',
+}
+const stageNotify = {
+  key: 'announce',
+  title: 'Anunciar',
+  kind: 'notify' as const,
+  timeoutMinutes: 5,
+  message: 'Pronto.',
+}
+const makeWorkflow = (id: string, name: string, over: Partial<Workflow> = {}): Workflow => ({
+  id,
+  projectId,
+  name,
+  sessionId: 's1',
+  createdBy: owner,
+  enabled: true,
+  revision: 1,
+  maxConcurrentRuns: 2,
+  maxAttemptsPerStage: 3,
+  maxTokensPerRun: null,
+  stages: [stageAgent, stageApproval, stageNotify],
+  createdAt: at,
+  updatedAt: at,
+  ...over,
+})
+const makeRun = (id: string, workflowId: string, over: Partial<WorkflowRun> = {}): WorkflowRun => ({
+  id,
+  projectId,
+  workflowId,
+  status: 'queued',
+  stageIndex: 0,
+  attempt: 0,
+  input: null,
+  lastOutput: null,
+  lastVerdict: null,
+  tokens: 0,
+  reason: null,
+  queuedAt: at,
+  stageStartedAt: at,
+  stageDeadlineAt: null,
+  endedAt: null,
+  createdAt: at,
+  updatedAt: at,
+  ...over,
+})
+const w1 = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+const w2 = 'bbbbbbbbbbbbbbbbbbbbbbbb'
+const runWaiting = '111111111111111111111111'
+const runDone = '222222222222222222222222'
+const runFailed = '333333333333333333333333'
+const runPaused = '444444444444444444444444'
+const runActive = '666666666666666666666666'
+const automationId = 'cccccccccccccccccccccccc'
+const stageRepair = {
+  key: 'resume',
+  title: 'Ligar de novo',
+  kind: 'repair_action' as const,
+  timeoutMinutes: 5,
+  action: 'automation_resume' as const,
+}
+let stopped: object[] = []
+let decided: ((op: WorkflowsOperation, run: WorkflowRun) => void) | undefined
+let workflows: Workflow[] = []
+let runs: WorkflowRun[] = []
+
+function reset() {
+  ops.length = 0
+  messages.length = 0
+  opened.length = 0
+  failures = {}
+  stopped = []
+  decided = undefined
+  workflows = [
+    makeWorkflow(w1, 'Corrigir PR'),
+    makeWorkflow(w2, 'Incidente', { enabled: false, stages: [stageAgent, stageNotify] }),
+  ]
+  runs = [
+    makeRun(runDone, w1, {
+      status: 'completed',
+      stageIndex: 2,
+      lastOutput: 'Tudo certo',
+      endedAt: at,
+    }),
+    makeRun(runWaiting, w1, {
+      status: 'waiting_approval',
+      stageIndex: 1,
+      lastOutput: 'Código pronto',
+      lastVerdict: {
+        recordedAt: at,
+        parse: 'ok',
+        outcome: 'OPEN',
+        items: [{ item: 'PR-1', state: 'OPEN', reason: 'checks verdes' }],
+        changes: [],
+      },
+    }),
+    makeRun(runFailed, w2, { status: 'failed', stageIndex: 0, reason: 'timeout' }),
+    makeRun(runPaused, w2, { status: 'paused', stageIndex: 0 }),
+    makeRun(runActive, w1, { status: 'queued', stageIndex: 0 }),
+  ]
+}
+reset()
+
+const runStatusAfter = (kind: 'pauseWorkflowRun' | 'resumeWorkflowRun' | 'cancelWorkflowRun') => {
+  if (kind === 'pauseWorkflowRun') return 'paused'
+  if (kind === 'resumeWorkflowRun') return 'running'
+
+  return 'cancelled'
+}
+
+const errorResponse = (status: number, code: string, message: string): ProjectResponse => ({
+  ok: false,
+  status,
+  message: `__ATLAS_API_ERROR__${JSON.stringify({ message, code })}`,
+})
+const templates = {
+  templates: [
+    {
+      id: 'triage-fix-approve-pr',
+      title: 'Triage, fix and approve a PR',
+      stages: [
+        { key: 'triage', title: 'Triage', kind: 'agent_step', timeoutMinutes: 60 },
+        { key: 'fix', title: 'Fix', kind: 'agent_step', timeoutMinutes: 120 },
+        { key: 'approve', title: 'Approve', kind: 'human_approval', timeoutMinutes: 1440 },
+        { key: 'announce', title: 'Announce', kind: 'notify', timeoutMinutes: 5 },
+      ],
+    },
+  ],
+}
+const conversations = [
+  {
+    sessionId: 's1',
+    title: 'Ana',
+    mexericaProjectId: projectId,
+    agentRuntime: 'claude-code',
+    lastActiveAt: at,
+    createdAt: at,
+  },
+]
+
+Object.assign(dom, {
+  api: {
+    agentListConversations: async () => ({ conversations, nextCursor: null }),
+    mexericaProjects: async (_teamId: string, raw: ProjectOperation): Promise<ProjectResponse> => {
+      if (raw.kind === 'capabilities')
+        return {
+          ok: true,
+          value: { projects: 1, area: 1, deliverables: 1, projectWorkflows: 1 },
+        }
+      if (raw.kind === 'list') return { ok: true, value: { projects: [project] } }
+      const op = raw as WorkflowsOperation
+
+      ops.push(op)
+      const failure = failures[op.kind]
+
+      if (failure) {
+        failures = {}
+
+        return errorResponse(failure.status, failure.code, failure.message)
+      }
+      if (op.kind === 'workflows') return { ok: true, value: { workflows, runs } }
+      if (op.kind === 'workflowTemplates') return { ok: true, value: templates }
+      if (op.kind === 'stoppedAutomations') return { ok: true, value: { automations: stopped } }
+      if (op.kind === 'setWorkflowEnabled') {
+        const found = workflows.find((item) => item.id === op.workflowId)
+
+        assert.ok(found)
+        found.enabled = op.enabled
+
+        return { ok: true, value: found }
+      }
+      if (op.kind === 'startWorkflowRun') {
+        const started = makeRun('555555555555555555555555', op.workflowId)
+
+        runs.unshift(started)
+
+        return { ok: true, value: started }
+      }
+      if (op.kind === 'decideWorkflowRun') {
+        const found = runs.find((item) => item.id === op.runId)
+
+        assert.ok(found)
+        if (decided) {
+          decided(op, found)
+
+          return { ok: true, value: found }
+        }
+        found.status = op.decision === 'approve' ? 'completed' : 'failed'
+        found.lastOutput = op.decision === 'approve' ? 'Aprovado' : 'Mudanças pedidas'
+
+        return { ok: true, value: found }
+      }
+      if (op.kind === 'recoverWorkflowRun') {
+        const found = runs.find((item) => item.id === op.runId)
+
+        assert.ok(found)
+        Object.assign(found, { status: 'queued', failure: undefined })
+
+        return { ok: true, value: found }
+      }
+      if (
+        op.kind === 'pauseWorkflowRun' ||
+        op.kind === 'resumeWorkflowRun' ||
+        op.kind === 'cancelWorkflowRun'
+      ) {
+        const found = runs.find((item) => item.id === op.runId)
+
+        assert.ok(found)
+        found.status = runStatusAfter(op.kind)
+
+        return { ok: true, value: found }
+      }
+      if (op.kind === 'removeWorkflow') {
+        workflows = workflows.filter((item) => item.id !== op.workflowId)
+        runs = runs.filter((item) => item.workflowId !== op.workflowId)
+
+        return { ok: true, value: {} }
+      }
+
+      return { ok: true, value: {} }
+    },
+  },
+})
+
+mock.module('../../../hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ id: owner }) }))
+mock.module('../../../components/ui/select', () => ({
+  AppSelect: (props: {
+    ariaLabel: string
+    value: string
+    options: { value: string; label: string }[]
+    onValueChange: (value: string) => void
+  }) =>
+    createElement(
+      'select',
+      {
+        'aria-label': props.ariaLabel,
+        value: props.value,
+        onChange: (event: { target: { value: string } }) => props.onValueChange(event.target.value),
+      },
+      props.options.map((option) =>
+        createElement('option', { key: option.value, value: option.value }, option.label),
+      ),
+    ),
+}))
+mock.module('../../../components/ui/toast', () => ({
+  toast: {
+    success: (text: string) => messages.push(text),
+    error: (text: string) => messages.push(text),
+    apiError: (title: string) => messages.push(title),
+  },
+}))
+mock.module('../../../components/ui/alert-dialog', () => ({
+  AppAlertDialog: (props: {
+    open: boolean
+    title: string
+    description: string
+    confirmLabel?: string
+    cancelLabel?: string
+    onConfirm: () => void | Promise<void>
+    onClose: () => void
+  }) =>
+    props.open
+      ? createElement(
+          'div',
+          { 'data-alert': true },
+          createElement('h2', null, props.title),
+          createElement('p', null, props.description),
+          createElement('button', { type: 'button', onClick: props.onClose }, props.cancelLabel),
+          createElement(
+            'button',
+            {
+              type: 'button',
+              onClick: () => {
+                void Promise.resolve(props.onConfirm()).then(() => props.onClose())
+              },
+            },
+            props.confirmLabel,
+          ),
+        )
+      : null,
+}))
+mock.module('../../../components/ui/menu', () => ({
+  Menu: (props: { children: unknown }) => createElement('div', null, props.children as never),
+  MenuTrigger: (props: { render?: { props?: Record<string, unknown> }; children: unknown }) =>
+    createElement(
+      'button',
+      { type: 'button', 'aria-label': props.render?.props?.['aria-label'] },
+      props.children as never,
+    ),
+  MenuContent: (props: { children: unknown }) =>
+    createElement('div', null, props.children as never),
+  MenuItem: (props: { children: unknown; onClick?: () => void }) =>
+    createElement('button', { type: 'button', onClick: props.onClick }, props.children as never),
+}))
+mock.module('../../../components/Modal', () => ({
+  Modal: (props: { open: boolean; title: string; children: unknown; footer?: unknown }) =>
+    props.open
+      ? createElement(
+          'div',
+          { 'data-modal': true },
+          createElement('h2', null, props.title),
+          props.children as never,
+          props.footer as never,
+        )
+      : null,
+}))
+mock.module('../../../app/workspace/openInApp', () => ({
+  openInApp: (href: string) => opened.push(href),
+}))
+
+const { createRoot } = await import('react-dom/client')
+const { queryClient } = await import('../../../lib/query/client')
+const { WorkflowsPage } = await import('./WorkflowsPage')
+
+async function settle(check: () => boolean, what: string) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (check()) return
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)))
+  }
+  throw new Error(`Timed out waiting for ${what}`)
+}
+async function mount() {
+  const container = dom.document.createElement('div')
+
+  dom.document.body.append(container as never)
+  const root = createRoot(container as unknown as HTMLElement)
+
+  await act(async () => root.render(createElement(WorkflowsPage, { teamId: team, projectId })))
+
+  return {
+    container,
+    close: async () => {
+      await act(async () => root.unmount())
+      container.remove()
+    },
+  }
+}
+const button = (root: ParentNode, label: string) =>
+  [...root.querySelectorAll('button')].find((entry) => entry.textContent?.trim() === label)
+const click = async (target: Element | undefined) => {
+  assert.ok(target, 'Missing button')
+  await act(async () => {
+    ;(target as HTMLElement).click()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+}
+
+beforeEach(() => {
+  queryClient.clear()
+  reset()
+})
+afterEach(() => {
+  queryClient.clear()
+})
+
+test('lists workflows, conversation names, open runs before ended and run details', async () => {
+  const view = await mount()
+
+  try {
+    await settle(() => view.container.textContent?.includes('Corrigir PR') === true, 'workflows')
+    const articles = [...view.container.querySelectorAll('article')]
+
+    assert.equal(articles.length, 2)
+    const [firstArticle, secondArticle] = articles
+
+    assert.ok(firstArticle && secondArticle)
+    assert.match(firstArticle.textContent ?? '', /Conversa com Bot: Ana/)
+    assert.equal(button(firstArticle, 'Iniciar execução')?.hasAttribute('disabled'), false)
+    assert.equal(button(secondArticle, 'Iniciar execução')?.hasAttribute('disabled'), true)
+    const first = firstArticle.textContent ?? ''
+
+    assert.ok(first.indexOf('Aguardando sua aprovação') < first.indexOf('Concluído'))
+    assert.ok(first.indexOf('Pausado') === -1)
+    assert.match(first, /Aprovar o deploy\?/)
+    assert.match(first, /Última saída/)
+    assert.match(first, /Código pronto/)
+    assert.match(first, /PR-1 OPEN · checks verdes/)
+    assert.match(secondArticle.textContent ?? '', /Pausado/)
+    assert.match(secondArticle.textContent ?? '', /Falhou/)
+    assert.ok(button(view.container, 'Aprovar'))
+    assert.ok(button(view.container, 'Pedir alterações'))
+  } finally {
+    await view.close()
+  }
+})
+
+test('approves, asks for changes, pauses, resumes, starts and cancels runs', async () => {
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Aprovar') !== undefined, 'the approval')
+    await click(button(view.container, 'Aprovar'))
+    await settle(
+      () => ops.some((op) => op.kind === 'decideWorkflowRun' && op.decision === 'approve'),
+      'approve request',
+    )
+    await settle(() => view.container.textContent?.includes('Aprovado') === true, 'approval result')
+
+    const rejectOp = ops.find((op) => op.kind === 'decideWorkflowRun')
+
+    assert.equal(rejectOp?.decision, 'approve')
+  } finally {
+    await view.close()
+  }
+
+  queryClient.clear()
+  reset()
+  const second = await mount()
+
+  try {
+    await settle(() => button(second.container, 'Pedir alterações') !== undefined, 'reject button')
+    await click(button(second.container, 'Pedir alterações'))
+    await settle(
+      () => ops.some((op) => op.kind === 'decideWorkflowRun' && op.decision === 'reject'),
+      'reject request',
+    )
+    await settle(
+      () => second.container.textContent?.includes('Mudanças pedidas') === true,
+      'reject result',
+    )
+    await click(button(second.container, 'Pausar'))
+    await settle(() => ops.some((op) => op.kind === 'pauseWorkflowRun'), 'pause request')
+    await settle(() => button(second.container, 'Retomar') !== undefined, 'resume button')
+    await click(button(second.container, 'Retomar'))
+    await settle(() => ops.some((op) => op.kind === 'resumeWorkflowRun'), 'resume request')
+    await click(button(second.container, 'Cancelar'))
+    await settle(() => second.container.querySelector('[data-alert]') !== null, 'cancel dialog')
+    assert.match(second.container.textContent ?? '', /Cancelar esta execução\?/)
+    assert.match(
+      second.container.textContent ?? '',
+      /As próximas etapas não vão começar, mas um Bot que já esteja trabalhando ainda pode terminar a dele\./,
+    )
+    await click(button(second.container, 'Cancelar execução'))
+    await settle(() => ops.some((op) => op.kind === 'cancelWorkflowRun'), 'cancel request')
+    await settle(() => second.container.querySelector('[data-alert]') === null, 'dialog closed')
+    const startButton = [...second.container.querySelectorAll('button')].find(
+      (entry) => entry.textContent?.trim() === 'Iniciar execução',
+    )
+
+    await click(startButton)
+    await settle(() => ops.some((op) => op.kind === 'startWorkflowRun'), 'start request')
+  } finally {
+    await second.close()
+  }
+})
+
+test('a cancelled run names the step that may still finish, then its result and usage', async () => {
+  const active = runs.find((item) => item.id === runActive)
+
+  assert.ok(active)
+  Object.assign(active, { status: 'cancelled', cancelledStage: 'may_finish', endedAt: at })
+  const sentence = 'Ainda pode terminar'
+  const view = await mount()
+  const shows = (text: string) => (view.container.textContent ?? '').includes(text)
+
+  try {
+    await settle(() => shows(sentence), 'the step still under way')
+    Object.assign(active, { cancelledStage: 'finished', tokens: 1200, lastOutput: 'Relato final' })
+    await queryClient.invalidateQueries()
+    await settle(() => !shows(sentence), 'the finished step')
+    assert.ok(shows('Terminou depois do cancelamento'))
+    assert.ok(shows('Relato final'))
+    assert.match(view.container.textContent ?? '', /1,2\s+mil tokens/)
+  } finally {
+    await view.close()
+  }
+})
+
+test('a run paused because its conversation was shared says why and what to do', async () => {
+  const paused = runs.find((item) => item.id === runPaused)
+  const why = 'Outras pessoas agora podem ler a conversa deste fluxo de trabalho'
+
+  assert.ok(paused)
+  const view = await mount()
+  const shows = () => (view.container.textContent ?? '').includes(why)
+
+  try {
+    await settle(() => view.container.querySelectorAll('article').length === 2, 'workflows')
+    assert.equal(shows(), false)
+    Object.assign(paused, { reason: 'conversation_shared' })
+    await queryClient.invalidateQueries()
+    await settle(shows, 'why it paused')
+  } finally {
+    await view.close()
+  }
+})
+
+const failedStep = (over: Partial<NonNullable<WorkflowRun['failure']>> = {}) => {
+  runs = [
+    makeRun(runPaused, w1, {
+      status: 'paused',
+      stageIndex: 1,
+      reason: 'stage_failed',
+      failure: {
+        stageKey: 'publish',
+        cause: 'reported',
+        said: 'A página saiu do ar',
+        version: 7,
+        choices: ['retry', 'handoff', 'skip', 'confirm', 'cancel'],
+        canGuide: true,
+        ...over,
+      },
+    }),
+  ]
+  workflows = [
+    makeWorkflow(w1, 'Corrigir PR', {
+      stages: [stageAgent, { ...stageAgent, key: 'publish', title: 'Publicar' }],
+    }),
+  ]
+}
+const recoveries = () => ops.filter((op) => op.kind === 'recoverWorkflowRun')
+const write = async (root: ParentNode, value: string) => {
+  const field = root.querySelector('textarea')
+
+  assert.ok(field)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set?.call(field, value)
+    field.dispatchEvent(new dom.Event('input', { bubbles: true }) as never)
+  })
+}
+
+test('each cause of a failed step is told in words, and only a clear one suggests a way on', async () => {
+  for (const [cause, words, suggested] of [
+    ['reported', 'O Bot disse que não conseguiu terminar esta etapa.', true],
+    ['attempts_exhausted', 'O Bot tentou esta etapa várias vezes', true],
+    ['no_answer', 'O Bot não respondeu a tempo.', false],
+    ['unknown', 'Esta etapa não terminou.', false],
+  ] as const) {
+    queryClient.clear()
+    failedStep({ cause })
+    const view = await mount()
+
+    try {
+      await settle(() => view.container.textContent?.includes(words) === true, words)
+      const text = view.container.textContent ?? ''
+
+      assert.match(text, /Uma etapa falhou/)
+      assert.match(text, /A página saiu do ar/)
+      assert.match(text, /Já está pronto e continua valendo: Trabalho/)
+      assert.match(text, /confira se já foi enviado antes de tentar de novo/)
+      const plain = button(view.container, 'Pular esta etapa')?.className
+
+      assert.equal(button(view.container, 'Tentar de novo')?.className !== plain, suggested)
+      assert.equal(button(view.container, 'Retomar'), undefined)
+      assert.equal(button(view.container, 'Cancelar'), undefined)
+    } finally {
+      await view.close()
+    }
+  }
+})
+
+test('every way on sends the choice for the version seen, and cancelling still asks first', async () => {
+  for (const [label, sent] of [
+    ['Tentar de novo', { choice: 'retry' }],
+    ['Eu conferi, pode seguir', { choice: 'confirm' }],
+    ['Pular esta etapa', { choice: 'skip' }],
+  ] as const) {
+    queryClient.clear()
+    reset()
+    failedStep()
+    const view = await mount()
+
+    try {
+      await settle(() => button(view.container, label) !== undefined, label)
+      await click(button(view.container, label))
+      await settle(() => recoveries().length === 1, 'the choice')
+      assert.deepEqual(recoveries(), [
+        { kind: 'recoverWorkflowRun', projectId, runId: runPaused, version: 7, ...sent },
+      ])
+    } finally {
+      await view.close()
+    }
+  }
+  queryClient.clear()
+  failedStep()
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Cancelar execução') !== undefined, 'cancel')
+    await click(button(view.container, 'Cancelar execução'))
+    assert.equal(
+      ops.some((op) => op.kind === 'cancelWorkflowRun'),
+      false,
+    )
+    await click(button(view.container.querySelector('[data-alert]')!, 'Cancelar execução'))
+    await settle(() => ops.some((op) => op.kind === 'cancelWorkflowRun'), 'cancel request')
+  } finally {
+    await view.close()
+  }
+})
+
+test('a choice that could not be sent keeps the guidance to send again', async () => {
+  failedStep()
+  const view = await mount()
+  const label = 'Tentar de novo com esta orientação'
+
+  try {
+    await settle(() => view.container.querySelector('textarea') !== null, 'the guidance field')
+    const field = view.container.querySelector('textarea')
+
+    assert.equal(field?.getAttribute('maxlength'), '500')
+    assert.ok(view.container.querySelector(`label[for="${field?.id ?? ''}"]`))
+    await write(view.container as unknown as ParentNode, '  Só o resumo ')
+    failures = { recoverWorkflowRun: { status: 409, code: 'conflict', message: 'changed' } }
+    await click(button(view.container, label))
+    await settle(() => messages.length === 1, 'the notice')
+    await settle(() => button(view.container, label)?.hasAttribute('disabled') === false, 'retry')
+    assert.equal(view.container.querySelector('textarea')?.value, '  Só o resumo ')
+    await click(button(view.container, label))
+    await settle(() => recoveries().length === 2, 'the second try')
+    assert.equal((recoveries()[1] as { guidance?: string }).guidance, 'Só o resumo')
+  } finally {
+    await view.close()
+  }
+})
+
+const choose = async (root: ParentNode, label: string, value: string) => {
+  const field = root.querySelector(`select[aria-label="${label}"]`)
+
+  assert.ok(field)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set?.call(field, value)
+    field.dispatchEvent(new dom.Event('change', { bubbles: true }) as never)
+  })
+}
+const second = { ...conversations[0]!, sessionId: 's2', title: 'Bia' }
+
+test('a failed step goes to another Bot of the person, with the guidance already written', async () => {
+  conversations.push(second)
+  failedStep()
+  const view = await mount()
+  const modal = () => view.container.querySelector('[data-modal]') as unknown as ParentNode
+
+  try {
+    await settle(() => button(view.container, 'Passar para outro Bot') !== undefined, 'hand over')
+    await write(view.container as unknown as ParentNode, 'Só o resumo')
+    await click(button(view.container, 'Passar para outro Bot'))
+    await settle(() => modal()?.querySelector('select') !== null, 'the conversations')
+    assert.match(
+      (modal() as Element).textContent ?? '',
+      /Faça o trabalho.*Ele não lê a outra conversa/,
+    )
+    assert.deepEqual(
+      [...modal().querySelectorAll('option')].map((entry) => entry.getAttribute('value')),
+      ['s2'],
+    )
+    assert.ok(button(modal(), 'Passar')?.hasAttribute('disabled'))
+    await choose(modal(), 'Conversa com Bot', 's2')
+    failures = { recoverWorkflowRun: { status: 409, code: 'conflict', message: 'changed' } }
+    await click(button(modal(), 'Passar'))
+    await settle(() => messages.length === 1, 'the notice')
+    await settle(() => button(modal(), 'Passar')?.hasAttribute('disabled') === false, 'again')
+    assert.equal(modal().querySelector('textarea')?.value, 'Só o resumo')
+    await click(button(modal(), 'Passar'))
+    await settle(() => recoveries().length === 2, 'the choice')
+    assert.deepEqual(recoveries()[1], {
+      kind: 'recoverWorkflowRun',
+      projectId,
+      runId: runPaused,
+      choice: 'handoff',
+      version: 7,
+      sessionId: 's2',
+      guidance: 'Só o resumo',
+    })
+    await settle(() => modal() === null, 'the dialog to close')
+  } finally {
+    conversations.pop()
+    await view.close()
+  }
+})
+
+test('with no other conversation the person is told, and nothing can be sent', async () => {
+  failedStep()
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Passar para outro Bot') !== undefined, 'hand over')
+    await click(button(view.container, 'Passar para outro Bot'))
+    await settle(
+      () => view.container.textContent?.includes('Você não tem outra conversa com Bot') === true,
+      'why',
+    )
+    assert.ok(button(view.container, 'Passar')?.hasAttribute('disabled'))
+  } finally {
+    await view.close()
+  }
+})
+
+test('a Bot that is gone suggests another one; an older server offers none', async () => {
+  failedStep({ cause: 'bot_missing', said: null })
+  const view = await mount()
+
+  try {
+    await settle(
+      () => view.container.textContent?.includes('não está mais disponível') === true,
+      'the cause',
+    )
+    assert.notEqual(
+      button(view.container, 'Passar para outro Bot')?.className,
+      button(view.container, 'Tentar de novo')?.className,
+    )
+  } finally {
+    await view.close()
+  }
+  queryClient.clear()
+  failedStep({ choices: ['retry', 'skip', 'confirm', 'cancel'] })
+  const older = await mount()
+
+  try {
+    await settle(() => button(older.container, 'Tentar de novo') !== undefined, 'try again')
+    assert.equal(button(older.container, 'Passar para outro Bot'), undefined)
+  } finally {
+    await older.close()
+  }
+})
+
+test('a step handed over names the Bot to its owner and only says so to others', async () => {
+  for (const [sessionId, words] of [
+    ['s1', 'Passada para Ana'],
+    [null, 'Passada para outro Bot'],
+  ] as const) {
+    queryClient.clear()
+    runs = [makeRun(runActive, w1, { stageIndex: 0, stepBots: [{ stageKey: 'work', sessionId }] })]
+    const view = await mount()
+
+    try {
+      await settle(() => view.container.textContent?.includes('Passada para') === true, words)
+      assert.ok(view.container.textContent?.includes(words))
+    } finally {
+      await view.close()
+    }
+  }
+})
+
+test('who cannot write to the Bot goes on without a guidance field', async () => {
+  failedStep({ canGuide: false })
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Tentar de novo') !== undefined, 'try again')
+    assert.equal(view.container.querySelector('textarea'), null)
+    assert.match(view.container.textContent ?? '', /confira se já foi enviado antes/)
+    await click(button(view.container, 'Tentar de novo'))
+    await settle(() => recoveries().length === 1, 'the choice')
+    assert.equal('guidance' in recoveries()[0]!, false)
+  } finally {
+    await view.close()
+  }
+})
+
+test('who only looks sees why the step failed and no buttons', async () => {
+  failedStep({ choices: [] })
+  const view = await mount()
+
+  try {
+    await settle(
+      () => view.container.textContent?.includes('Aguardando alguém que possa executar') === true,
+      'who it waits for',
+    )
+    assert.equal(view.container.querySelector('textarea'), null)
+    for (const label of ['Tentar de novo', 'Pular esta etapa', 'Retomar', 'Cancelar execução'])
+      assert.equal(button(view.container, label), undefined, label)
+  } finally {
+    await view.close()
+  }
+})
+
+test('removes a workflow after confirmation and explains open runs', async () => {
+  const view = await mount()
+
+  try {
+    await settle(() => view.container.querySelectorAll('article').length === 2, 'workflows')
+    failures.removeWorkflow = {
+      status: 409,
+      code: 'workflow_has_open_runs',
+      message: 'Workflow still has open runs',
+    }
+    await click(button(view.container, 'Remover'))
+    await settle(() => view.container.querySelector('[data-alert]') !== null, 'remove dialog')
+    assert.match(view.container.textContent ?? '', /Remover “Corrigir PR”\?/)
+    await click(button(view.container, 'Remover fluxo de trabalho'))
+    await settle(
+      () =>
+        messages.includes(
+          'Este fluxo de trabalho ainda tem execuções abertas. Finalize ou cancele-as primeiro.',
+        ),
+      'open runs toast',
+    )
+    assert.equal(view.container.querySelectorAll('article').length, 2)
+    await click(button(view.container, 'Remover'))
+    await settle(() => view.container.querySelector('[data-alert]') !== null, 'remove dialog again')
+    await click(button(view.container, 'Remover fluxo de trabalho'))
+    await settle(() => view.container.querySelectorAll('article').length === 1, 'workflow removed')
+  } finally {
+    await view.close()
+  }
+})
+
+test('maps start and toggle errors to hand-written toasts', async () => {
+  const view = await mount()
+
+  try {
+    await settle(() => view.container.querySelectorAll('article').length === 2, 'workflows')
+    failures.startWorkflowRun = { status: 409, code: 'too_many_runs', message: 'Too many runs' }
+    await click(button(view.container, 'Iniciar execução'))
+    await settle(
+      () =>
+        messages.includes(
+          'Este fluxo de trabalho já tem execuções abertas demais, contando as que esperam por você. Finalize ou cancele uma primeiro.',
+        ),
+      'too many runs toast',
+    )
+    failures.startWorkflowRun = { status: 409, code: 'workflow_disabled', message: 'Disabled' }
+    await click(button(view.container, 'Iniciar execução'))
+    await settle(
+      () =>
+        messages.includes(
+          'Este fluxo de trabalho está desativado. Ative-o para iniciar uma execução.',
+        ),
+      'disabled toast',
+    )
+    failures.startWorkflowRun = {
+      status: 409,
+      code: 'workflow_creator_without_access',
+      message: 'No access',
+    }
+    await click(button(view.container, 'Iniciar execução'))
+    await settle(
+      () =>
+        messages.includes(
+          'Este fluxo de trabalho não pode começar: quem o criou perdeu o acesso a este projeto, ou a conversa do Bot saiu do projeto. Crie outro fluxo de trabalho.',
+        ),
+      'creator without access toast',
+    )
+    const switchButtons = [...view.container.querySelectorAll('[role="switch"]')]
+
+    await click(switchButtons[1])
+    await settle(
+      () => ops.some((op) => op.kind === 'setWorkflowEnabled' && op.workflowId === w2),
+      'toggle',
+    )
+    await settle(() => {
+      const secondArticle = view.container.querySelectorAll('article')[1]
+
+      return (
+        secondArticle !== undefined &&
+        button(secondArticle, 'Iniciar execução')?.hasAttribute('disabled') === false
+      )
+    }, 'enabled workflow')
+    assert.ok(ops.some((op) => op.kind === 'startWorkflowRun'))
+  } finally {
+    await view.close()
+  }
+})
+
+const repairStep = (over: Partial<WorkflowRepairStep> = {}): WorkflowRepairStep => ({
+  stageKey: 'resume',
+  phase: 'awaiting',
+  preview: { version: 4, name: 'Relatório diário', failures: 5, stoppedAt: at, lastGoodRunAt: at },
+  approvedAt: null,
+  proofAt: null,
+  undoneAt: null,
+  ...over,
+})
+
+function onlyRepair(over: Partial<WorkflowRun>, createdBy = owner) {
+  workflows = [makeWorkflow(w1, 'Conserto', { createdBy, stages: [stageAgent, stageRepair] })]
+  runs = [makeRun(runWaiting, w1, { stageIndex: 1, status: 'waiting_approval', ...over })]
+}
+
+test('a repair starts for the stopped automation the person picks', async () => {
+  onlyRepair({})
+  runs = []
+  stopped = [
+    { id: w2, name: 'Backup', failures: 0, stoppedAt: at },
+    { id: automationId, name: 'Relatório diário', failures: 5, stoppedAt: at },
+  ]
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Iniciar execução') !== undefined, 'start button')
+    await click(button(view.container, 'Iniciar execução'))
+    const modal = () => view.container.querySelector('[data-modal]')
+
+    await settle(() => modal()?.querySelector('select') !== null, 'the stopped automations')
+    assert.equal(
+      ops.some((op) => op.kind === 'startWorkflowRun'),
+      false,
+    )
+    const select = modal()?.querySelector('select') as unknown as HTMLSelectElement
+
+    await act(async () => {
+      select.value = automationId
+      select.dispatchEvent(new dom.Event('change', { bubbles: true }) as unknown as Event)
+    })
+    assert.match(modal()?.textContent ?? '', /Falhas seguidas: 5/)
+    await click(button(modal() as unknown as ParentNode, 'Iniciar execução'))
+    await settle(() => modal() === null, 'the dialog to close')
+    assert.deepEqual(
+      ops.find((op) => op.kind === 'startWorkflowRun'),
+      { kind: 'startWorkflowRun', projectId, workflowId: w1, automationId },
+    )
+  } finally {
+    await view.close()
+  }
+})
+
+test('a repair refused over its shared conversation says where to create it', async () => {
+  onlyRepair({})
+  runs = []
+  stopped = [{ id: automationId, name: 'Relatório diário', failures: 5, stoppedAt: at }]
+  failures.startWorkflowRun = {
+    status: 409,
+    code: 'repair_conversation_shared',
+    message: 'Other people can read the conversation',
+  }
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Iniciar execução') !== undefined, 'start button')
+    await click(button(view.container, 'Iniciar execução'))
+    const modal = () => view.container.querySelector('[data-modal]')
+
+    await settle(() => modal()?.querySelector('select') !== null, 'the stopped automations')
+    await click(button(modal() as unknown as ParentNode, 'Iniciar execução'))
+    await settle(
+      () =>
+        messages.includes(
+          'Outras pessoas podem ler a conversa deste fluxo de trabalho. Crie o fluxo de trabalho em uma conversa que só você possa ler.',
+        ),
+      'the shared conversation toast',
+    )
+    assert.notEqual(modal(), null)
+  } finally {
+    await view.close()
+  }
+})
+
+test('with nothing stopped there is nothing to repair', async () => {
+  onlyRepair({})
+  runs = []
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Iniciar execução') !== undefined, 'start button')
+    await click(button(view.container, 'Iniciar execução'))
+    const sentence = 'Nenhuma das suas automações neste projeto está parada.'
+
+    await settle(() => (view.container.textContent ?? '').includes(sentence), 'the empty answer')
+    const modal = view.container.querySelector('[data-modal]') as unknown as ParentNode
+
+    assert.equal(button(modal, 'Iniciar execução')?.hasAttribute('disabled'), true)
+  } finally {
+    await view.close()
+  }
+})
+
+test('a repair shows the change first, then its result, and can be turned off again', async () => {
+  onlyRepair({
+    repair: { mine: true, steps: [repairStep()], choices: ['approve', 'reject'] },
+  })
+  decided = (op, run) => {
+    if (op.kind !== 'decideWorkflowRun') return
+    if (op.decision === 'approve') {
+      run.repair = {
+        mine: true,
+        steps: [repairStep({ phase: 'broken', approvedAt: at, proofAt: at })],
+        choices: ['undo', 'keep'],
+      }
+
+      return
+    }
+    run.status = 'completed'
+    run.repair = {
+      mine: true,
+      steps: [repairStep({ phase: 'undone', approvedAt: at, undoneAt: at })],
+      choices: [],
+    }
+  }
+  const view = await mount()
+  const shows = (text: string) => (view.container.textContent ?? '').includes(text)
+
+  try {
+    await settle(() => button(view.container, 'Ligar') !== undefined, 'the approval')
+    assert.ok(shows('Relatório diário'))
+    assert.ok(shows('Desligada · Falhas seguidas: 5'))
+    assert.ok(shows('Ligada, com a contagem de falhas zerada'))
+    assert.ok(shows('Ligar não quer dizer que está consertada'))
+    assert.equal(button(view.container, 'Aprovar'), undefined)
+    await click(button(view.container, 'Ligar'))
+    await settle(() => shows('A automação está ligada, mas falhou de novo.'), 'the result')
+    assert.equal(button(view.container, 'Pausar'), undefined)
+    assert.ok(button(view.container, 'Deixar ligada'))
+    await click(button(view.container, 'Desligar de novo'))
+    await settle(() => shows('A automação está desligada de novo.'), 'the undo')
+    assert.equal(button(view.container, 'Desligar de novo'), undefined)
+    assert.deepEqual(
+      ops.flatMap((op) => (op.kind === 'decideWorkflowRun' ? [[op.decision, op.version]] : [])),
+      [
+        ['approve', 4],
+        ['undo', 4],
+      ],
+    )
+    assert.deepEqual(messages, [])
+  } finally {
+    await view.close()
+  }
+})
+
+test('an automation edited meanwhile is shown again instead of changed', async () => {
+  onlyRepair({
+    repair: { mine: true, steps: [repairStep()], choices: ['approve', 'reject'] },
+  })
+  decided = (_op, run) => {
+    const preview = { version: 5, name: 'Relatório novo', failures: 5, stoppedAt: at }
+
+    run.repair = {
+      mine: true,
+      steps: [repairStep({ preview: { ...preview, lastGoodRunAt: null } })],
+      choices: ['approve', 'reject'],
+    }
+  }
+  const view = await mount()
+
+  try {
+    await settle(() => button(view.container, 'Ligar') !== undefined, 'the approval')
+    await click(button(view.container, 'Ligar'))
+    await settle(
+      () => (view.container.textContent ?? '').includes('Relatório novo'),
+      'the new details',
+    )
+    assert.deepEqual(messages, ['A automação mudou. Confira o que está na tela e decida de novo.'])
+    assert.ok(button(view.container, 'Ligar'))
+  } finally {
+    await view.close()
+  }
+})
+
+test('someone else sees that a repair waits for its owner, without details or answers', async () => {
+  onlyRepair(
+    { repair: { mine: false, steps: [repairStep({ preview: null })], choices: [] } },
+    'someone-else',
+  )
+  const view = await mount()
+  const shows = (text: string) => (view.container.textContent ?? '').includes(text)
+
+  try {
+    await settle(() => shows('Aguardando a decisão do dono da automação.'), 'the waiting repair')
+    assert.equal(shows('Aguardando sua aprovação'), false)
+    assert.equal(button(view.container, 'Ligar'), undefined)
+    assert.equal(button(view.container, 'Iniciar execução')?.hasAttribute('disabled'), true)
+    assert.ok(shows('Só quem criou este fluxo de trabalho pode iniciá-lo.'))
+  } finally {
+    await view.close()
+  }
+})
+
+test('first use shows an empty state whose action opens New workflow', async () => {
+  workflows = []
+  runs = []
+  const view = await mount()
+
+  try {
+    await settle(
+      () =>
+        view.container.textContent?.includes('Ainda não há fluxos de trabalho neste projeto.') ===
+        true,
+      'empty state',
+    )
+    await click(button(view.container, 'Novo fluxo de trabalho'))
+    await settle(() => view.container.querySelector('[data-modal]') !== null, 'new workflow modal')
+    assert.match(view.container.textContent ?? '', /Novo fluxo de trabalho/)
+  } finally {
+    await view.close()
+  }
+})

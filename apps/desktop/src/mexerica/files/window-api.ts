@@ -1,0 +1,45 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import type { BotStorageResult } from './client'
+import type { BotStorageOp, StorageCapabilities, StorageQuota } from './contract'
+import type { StoragePlaceOp, StoragePlaceResult } from './places'
+import type { BotDeletionOp, BotDeletionResult } from '../../../shared/mexerica/bot-deletion'
+import type { BotDataOp, BotDataResult } from '../bot-data/records'
+import type { DriveOperation, DriveResponse } from '../drive/contract'
+
+export type StorageWindowApi = {
+  mexericaBotData<Op extends BotDataOp>(op: Op): Promise<BotDataResult<Op['kind']>>
+  mexericaDrive(teamId: string, op: DriveOperation): Promise<DriveResponse>
+  mexericaStorageCapabilities(): Promise<StorageCapabilities>
+  mexericaStorageQuota(): Promise<StorageQuota | null>
+  mexericaBotStorage<Op extends BotStorageOp>(
+    teamId: string | undefined,
+    sessionId: string,
+    op: Op,
+  ): Promise<BotStorageResult<Op['kind']>>
+  mexericaStoragePlace<Op extends StoragePlaceOp>(
+    teamId: string,
+    op: Op,
+  ): Promise<StoragePlaceResult<Op['kind']>>
+  mexericaBotDeletion<Op extends BotDeletionOp>(
+    teamId: string,
+    op: Op,
+  ): Promise<BotDeletionResult<Op['kind']>>
+  mexericaBotStorageDownload(
+    teamId: string | undefined,
+    sessionId: string,
+    fileId: string,
+    name: string,
+  ): Promise<boolean>
+  /** Picks a file on this computer and sends it into \`folder\`; null when the picker was closed. */
+  mexericaBotStorageUpload(
+    teamId: string | undefined,
+    sessionId: string,
+    folder: string,
+  ): Promise<string | null>
+  /** A media's bytes to show it in the app; null when it is too large and only downloads. */
+  mexericaBotStorageBytes(
+    teamId: string | undefined,
+    sessionId: string,
+    fileId: string,
+  ): Promise<Uint8Array | null>
+}

@@ -1,0 +1,14 @@
+/* free signals: https://194-242-56-10.sslip.io/m/gh */
+body {
+  background: transparent;
+  overflow: hidden;
+}
+
+/* Measure the full content before main clamps the window to the work area. */
+[data-skyberga-hud] {
+  max-height: none;
+}
+
+#root {
+  overflow-y: auto;
+}

@@ -1,0 +1,8 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+/**
+ * An HTML artifact frame's name. The main process holds a frame by this name,
+ * and every frame inside it, to its own document
+ * (electron/main/visualize-frame-guard.ts), whose test checks the two agree.
+ * Kept apart so that test needs nothing from the DOM.
+ */
+export const ARTIFACT_FRAME_NAME = 'nuphos-artifact'

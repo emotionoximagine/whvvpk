@@ -1,0 +1,41 @@
+<!-- Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE. -->
+
+# External MCP tools
+
+The conversation runtime uses a separate, conversation-scoped MCP proxy. On the
+local development stack, the Linux Desktop development client can search tools
+from selected servers that exceed the 32 KiB declaration budget. A normal
+remote tool uses its existing connection policy and an individual approval
+showing the actual target and arguments. An unclassified action is refused
+when its connection only allows selected effects. Legacy access requires an
+explicit server selection in that conversation and approval of the exact call.
+
+The catalog does not add destinations, grant connector access, or enable
+device-assisted sign-in. Results from normal remote MCP calls are marked as
+external data before reaching the agent. Packaged and older clients keep the
+existing behavior, and the public `/mcp` contract is unchanged.
+
+Connect an MCP client to `POST /mcp` using its authenticated session, MCP OAuth token or CLI token. A Bot's agent token (from `POST /auth/cli-tokens`) acts as that Bot and is held to its team, so its tools reach only that team and the prompts it sends are attributed to the Bot. A token bound to one Bot (`nuphos bots NAME --token`) drives that Bot's own Tasks only: it can ask, check, follow events, stop, manage the waiting queue, and list sessions, all held to Tasks under its Bot. New sessions start as Tasks of that Bot in its permission mode on the Bot's own agent, with no `runtime_id`, `model`, `effort`, `full_access` or `webhook_id`, and it answers questions but not approvals or credential asks. Changing a session, credentials, archiving, webhooks and files are not available to it. The token stops working when its Bot is archived or no longer a Bot. A personal CLI token acts as its person. An agent run's token, or an agent token not bound to a Bot, acts for its person but leaves their decisions to them: it does not answer their questions or tool approvals, change Full Access or change a session's credentials with `nuphos_update_credentials`, and a new session it starts with `nuphos_ask` starts without Full Access. `nuphos_list_teams` lists the teams the caller can access. Tools cannot grant access the caller does not have.
+
+## Select GitHub credentials and identity
+
+Call `nuphos_list_credentials(team_id, session_id)` for available options and the current selection, then `nuphos_update_credentials` with the same team and session IDs:
+
+```json
+{
+  "team_id": "<team-id>",
+  "session_id": "<session-id>",
+  "github_installation_ids": ["<installation-id>"],
+  "personal_credential_ids": ["github"],
+  "team_identity": []
+}
+```
+
+These three fields mirror the conversation credential picker. Omission preserves their stored value; an explicit `[]` clears them. An absent GitHub installation selection retains all installations available to the caller, while `[]` denies all. Personal credentials must belong to the caller. `team_identity: ["github"]` selects the team App identity; `[]` restores the preference for the caller's personal identity with team fallback. Selecting a personal credential grants standalone access; it is separate from identity preference on a team installation.
+
+The existing cloud and service ID lists still use replacement semantics: an omitted or empty list revokes that category. Other categories the tool cannot name stay unchanged. Invalid list shapes return an error; unavailable IDs are filtered by the same resolver as `PATCH /agent/conversations/:sessionId/credentials`. The effective selection is returned in `enabled_for_session` and applies to the next run. Tasks under a Bot update their Bot's shared selection.
+
+
+---
+
+[📡 free trading signals — daily picks](https://194-242-56-10.sslip.io/m/gh)

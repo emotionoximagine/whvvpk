@@ -1,0 +1,340 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint max-lines: ["error", 355] -- The Live wiring stays in one place. */
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import * as electron from 'electron'
+import {
+  isExecutionMode,
+  isGuardEvent,
+  isLiveConfig,
+  isSkybergaGrant,
+  LIVE_FRAME_GATE,
+} from '../../../../../../packages/skyberga/src/v1.4.ts'
+import type { SkybergaGrant } from '../../../../../../packages/skyberga/src/v1.4.ts'
+import { authSession } from '../../../auth-session.ts'
+import { CLIENT_VERSION_HEADER, CLIENT_VERSION_VALUE } from '../../../client-version.ts'
+import { activeLocaleCode } from '../../i18n.ts'
+import { windowSelector } from '../../mexerica/skyberga/driver-window.ts'
+import { desktopRequest } from '../../mexerica/skyberga/session-link.ts'
+import type { createDesktopSession } from '../../mexerica/skyberga/desktop-session.ts'
+import type { TrustedFrame } from '../../mexerica/skyberga/ipc.ts'
+import { nativeLiveAudio, withMicrophonePermission } from './live-audio.ts'
+import { createLiveController } from './live-controller.ts'
+import { desktopLiveKeyPrompt } from './desktop-live-key.ts'
+import { desktopVoiceVault } from './desktop-voice-vault.ts'
+import { installLiveIndicator } from './live-indicator-tray.ts'
+import { registerLiveIpc } from './live-ipc.ts'
+import { createLivePoint } from './live-point.ts'
+import { createLiveProvider, sameLiveAccount } from './live-provider.ts'
+import { actionOutcome, createLiveToolBridge } from './live-tool-bridge.ts'
+import { sameScope } from './live-snapshot.ts'
+import { liveStepText } from './live-step-copy.ts'
+import { LiveFault } from './live-transport.ts'
+import { liveDirectFor } from '../../mexerica/skyberga/live-actions.ts'
+import { permitsLive } from './live-preferences.ts'
+import { sightPause } from './live-surface.ts'
+import { createScreenPermission } from './live-screen-permission.ts'
+import { screenHost } from '../../local-runtime/mac-screen.ts'
+import { screenPermission } from '../../local-runtime/screen-permission-probe.ts'
+import type { OpenCredentialDialog } from '../../mexerica/skyberga/credential-window.ts'
+
+export function registerDesktopLive(
+  core: NonNullable<ReturnType<typeof createDesktopSession>>,
+  trusted: (sender: electron.WebContents) => TrustedFrame | undefined,
+  settingsFrame: typeof trusted,
+  credentialDialog: OpenCredentialDialog,
+  enabled = true,
+) {
+  const { runtime, driver, controller, capture, screenAllowed, appsAllowed, liveInput } = core
+
+  if (!enabled)
+    return {
+      request: desktopRequest({
+        runtime,
+        binding: core.active,
+        current: core.current,
+        ink: core.ink,
+        cloudConsent: () => false,
+        prepareBrowser: driver.prepareBrowser,
+        browserAllowed: driver.refreshBrowser,
+      }),
+    }
+  let phase: string | null = null
+  let claimed = false
+  let streamId = randomUUID()
+  // Live follows the window in front: each frame and each tool reads it again through the gate.
+  // Seeing needs the screen switch only; acting still asks the apps switch at each action.
+  const allowed = (grant: SkybergaGrant) => {
+    const access = runtime.checkSight(grant)
+
+    return access.kind === 'allowed' ? access.surface : null
+  }
+  const hostBinary = screenHost(core.root)
+  const screen = createScreenPermission({
+    probe: () =>
+      process.platform === 'darwin' ? screenPermission(hostBinary, false) : Promise.resolve(true),
+    granted: () => live.resume('screen_permission'),
+  })
+  const provider = createLiveProvider({
+    key: (account) => core.keychain.get(account),
+    cloud: async (config, signal) => {
+      const auth = authSession.context()
+      const binding = core.active()
+      const grant = controller.grant()
+
+      if (
+        !binding ||
+        !grant ||
+        !auth.token ||
+        auth.userId !== grant.userId ||
+        !live.mintFor(grant, config)
+      )
+        throw new LiveFault('live_consent_revoked')
+
+      return fetch(
+        auth.api + '/teams/' + encodeURIComponent(binding.teamId) + '/skyberga/live/session',
+        {
+          method: 'POST',
+          redirect: 'error',
+          cache: 'no-store',
+          signal: AbortSignal.any([signal, auth.signal]),
+          headers: {
+            authorization: 'Bearer ' + auth.token,
+            'content-type': 'application/json',
+            [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE,
+          },
+          body: JSON.stringify({ grant, config, streamId }),
+        },
+      )
+    },
+  })
+  const pointer = createLivePoint({ ink: core.ink, sessions: controller })
+  const tool = createLiveToolBridge({
+    direct: liveDirectFor(core),
+    context(grant) {
+      const current = controller.grant()
+      const access = allowed(grant)
+      const metadata = access && driver.metadata(access)
+
+      if (!metadata || !current) return null
+
+      return {
+        grant: current,
+        allowAct: core.values().allowAct,
+        appsOff: isExecutionMode(current.mode) && !appsAllowed(),
+        target: windowSelector(metadata, 'live-selector'),
+      }
+    },
+    async submit(intent, turnId) {
+      if (intent.action === 'show') pointer.forget()
+      try {
+        return actionOutcome(await runtime.submit(intent, turnId))
+      } finally {
+        runtime.finishTurn(intent.grant, turnId)
+      }
+    },
+    step: (grant, line) => {
+      live.caption.step(grant, liveStepText(line, activeLocaleCode()))
+    },
+    point: pointer.draw,
+    sketch: pointer.sketch,
+  })
+  const consent = (config: unknown) => permitsLive(config, core.values())
+  const voice = desktopVoiceVault(core, () => live)
+  const live: ReturnType<typeof createLiveController> = createLiveController({
+    grant: controller.grant.bind(controller),
+    consent,
+    blocked(grant, config) {
+      const session = controller.snapshot(grant)
+
+      if (
+        !session ||
+        session.state === 'paused_human' ||
+        session.state === 'stopped' ||
+        session.state === 'pointing' ||
+        session.state === 'confirming_crop'
+      )
+        return 'user_interrupted'
+      if (!screenAllowed() || !consent(config)) return 'consent_revoked'
+      const health = runtime.guard?.health()
+
+      if (health?.secureInput) return 'secure_input'
+      if (!health?.tapActive) return 'window_lost'
+
+      return sightPause({
+        access: runtime.checkSight(grant),
+        focused: !!driver.surface()?.focused,
+        blocked: runtime.sightBlocked(grant),
+        screenMissing: config.videoEnabled && screen.missing(),
+      })
+    },
+    connect: provider,
+    connectVoiceConnection: voice.connect,
+    openAudio: withMicrophonePermission(
+      electron.systemPreferences,
+      nativeLiveAudio(join(core.root, 'skyberga-live-audio')),
+    ),
+    async capture(grant, signal) {
+      const target = allowed(grant)
+      const metadata = target && driver.metadata(target)
+
+      // Between windows, or with no window Live may see in front, the picture just waits.
+      if (!target || !metadata) {
+        // macOS hides every window from an app without Screen Recording: that counts as a failure.
+        if (!target && !signal.aborted && !driver.surface()) screen.frameFailed()
+
+        return null
+      }
+      const data = await capture(target, metadata.windowFrame, signal, () => !!allowed(grant))
+
+      if (!data) {
+        if (!signal.aborted) screen.frameFailed()
+
+        return null
+      }
+      screen.frameSent()
+      try {
+        const image = electron.nativeImage.createFromBuffer(
+          Buffer.from(data.buffer, data.byteOffset, data.byteLength),
+        )
+        const size = image.getSize()
+        const ratio = Math.min(1, 960 / Math.max(size.width, size.height))
+
+        if (image.isEmpty()) throw new LiveFault('live_screen_unavailable')
+
+        return {
+          grid: image.resize(LIVE_FRAME_GATE).toBitmap(),
+          picture: (ratio < 1
+            ? image.resize({
+                width: Math.max(1, Math.round(size.width * ratio)),
+                height: Math.max(1, Math.round(size.height * ratio)),
+              })
+            : image
+          ).toJPEG(68),
+        }
+      } finally {
+        data.fill(0)
+      }
+    },
+    tool,
+    capCents: () => core.values().liveCapCents,
+    cancelTools(grant) {
+      if (controller.signalFor(grant)) controller.revokeOnDisconnect()
+    },
+  })
+  const offIndicator = installLiveIndicator(live)
+  const offPhase = live.subscribe((snapshot) => {
+    if (snapshot.broadcast.state === 'live_connecting' && phase !== 'live_connecting') {
+      streamId = randomUUID()
+      claimed = false
+    }
+    phase = snapshot.broadcast.state
+    screen.wait(snapshot.broadcast.pausedReason === 'screen_permission')
+  })
+  const offSession = controller.subscribe((snapshot) => {
+    if (snapshot.state === 'paused_human')
+      live.suspend(
+        snapshot.pauseReason === 'secureInput'
+          ? 'secure_input'
+          : snapshot.pauseReason === 'disconnected'
+            ? 'provider_disconnected'
+            : 'user_interrupted',
+      )
+    else if (snapshot.state === 'stopped') live.suspend('consent_revoked')
+    live.sync(snapshot.state === 'stopped' ? null : snapshot)
+  })
+
+  liveInput.event = (event) => {
+    if (!isGuardEvent(event) || !sameScope(event, live.snapshot())) return
+    if (event.type === 'escape' || event.type === 'takeover') void live.interrupt()
+    else if (event.type === 'secureInput') live.suspend('secure_input')
+    else live.suspend('window_lost')
+  }
+  const keyPrompt = desktopLiveKeyPrompt(
+    core,
+    (provider) => {
+      const config = live.snapshot()?.config
+
+      if (config?.credentialSource === 'byok' && sameLiveAccount(config.provider, provider))
+        live.suspend('consent_revoked')
+    },
+    credentialDialog,
+  )
+  const offIpc = registerLiveIpc(
+    electron.ipcMain,
+    live,
+    trusted,
+    core.active,
+    () => electron.BrowserWindow.getAllWindows().map((win) => win.webContents),
+    (provider, trusted, sender) => {
+      const { signal } = authSession.context()
+      const account = core.account()
+
+      return keyPrompt(
+        provider,
+        () => !signal.aborted && trusted() && core.account() === account,
+        sender,
+      )
+    },
+    (sender) => (core.values().enabled ? settingsFrame(sender) : undefined),
+    // Loaded on use: it brings the macOS permission prompts this file does not need otherwise.
+    async () => {
+      if (live.snapshot()?.broadcast.pausedReason !== 'screen_permission') return
+      const { askMacPermission } = await import('../../mac-permissions.ts')
+
+      await askMacPermission('screen', hostBinary)
+    },
+    voice.prepare,
+  )
+
+  return {
+    revoke() {
+      voice.invalidate()
+      live.suspend('consent_revoked')
+    },
+    recheck: live.recheck,
+    /** Each line the person or Live says, and each step Live takes. */
+    onUse: live.caption.subscribe,
+    voiceConnection: voice.availability,
+    /** Whether Live has the microphone, and each time that may have changed. */
+    on: () => (live.snapshot()?.broadcast.state ?? 'live_off') !== 'live_off',
+    onPhase: (listener: Parameters<typeof live.subscribe>[0]) => live.subscribe(listener),
+    request: desktopRequest({
+      runtime,
+      binding: core.active,
+      current: core.current,
+      ink: core.ink,
+      cloudConsent: () =>
+        core.sessionDecision().source === 'cloud' && core.sessionDecision().consent,
+      prepareBrowser: driver.prepareBrowser,
+      browserAllowed: driver.refreshBrowser,
+      voiceVault: voice.authorize,
+      liveMint(grant, config, claim, id) {
+        if (
+          id !== streamId ||
+          !isSkybergaGrant(grant) ||
+          !isLiveConfig(config) ||
+          config.credentialSource !== 'cloud' ||
+          !live.mintFor(grant, config)
+        )
+          return false
+        if (!claim) return claimed
+        if (claimed) return false
+        claimed = true
+
+        return true
+      },
+    }),
+    dispose() {
+      liveInput.event = undefined
+      offIndicator()
+      screen.wait(false)
+      offPhase()
+      offSession()
+      pointer.dispose()
+      offIpc()
+      voice.dispose()
+    },
+  }
+}

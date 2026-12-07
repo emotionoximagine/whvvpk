@@ -1,0 +1,109 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { openInputRequests } from '@/lib/agent/db/pending-decision'
+import { withCostUsd } from '@/lib/agent/model-pricing'
+import { waitingNotes } from '@/lib/agent/waiting-answers'
+import { publicExplanation } from '@/mexerica/question-explain/record'
+import { serializeSessionCheckpoint } from '@/mexerica/session-checkpoint'
+
+import type { ClosedInputRequest } from '@/lib/agent/db/closed-input-requests'
+import type { ConversationInputRequests } from '@/lib/agent/db/pending-decision'
+import type { ConversationPreviewContext } from '@/lib/agent/db/shared'
+import type { AgentTokenUsageSummary } from '@/lib/agent/token-usage'
+
+export function serializeConversationDoc(
+  conversation: Record<string, unknown>,
+  answering?: ReadonlySet<string>,
+) {
+  const {
+    _id,
+    runtimeOperation: _runtimeOperation,
+    mexericaTaskPlan: _mexericaTaskPlan,
+    mexericaChromeAsks: _mexericaChromeAsks,
+    // Sent to the owner as `rewinds` (mexerica/rewind/view.ts).
+    mexericaRewinds: _mexericaRewinds,
+    mexericaRewoundAt: _mexericaRewoundAt,
+    mexericaIndexFloor: _mexericaIndexFloor,
+    // Sent per viewer with the read state (mexerica/mark-unread/mark.ts).
+    mexericaUnreadMark: _mexericaUnreadMark,
+    mexericaMemberUnreadMarks: _mexericaMemberUnreadMarks,
+    previousRuntimeUrls: _previousRuntimeUrls,
+    mexericaPreviousEngine: _mexericaPreviousEngine,
+    // Raw ids; the detail route sends them rendered (conversation-timeline.ts).
+    timelineEvents: _timelineEvents,
+    // Sent per viewer as `watching` (conversation-view.ts).
+    watcherIds: _watcherIds,
+    memberArchivedAt: _memberArchivedAt,
+    memberSettledAt: _memberSettledAt,
+    memberSnoozedUntil: _memberSnoozedUntil,
+    memberSnoozeWoke: _memberSnoozeWoke,
+    taskCompletion: _taskCompletion,
+    taskCompletionNever: _taskCompletionNever,
+    taskCompletionAttention: _taskCompletionAttention,
+    taskCompletionPendingMerges: _taskCompletionPendingMerges,
+    taskCompletionUncertainMerges: _taskCompletionUncertainMerges,
+    groupPhoto: _groupPhoto,
+    queueDelivery: _queueDelivery,
+    // Send only open requests. Legacy pendingDecision is no longer read or sent.
+    pendingDecision: _pendingDecision,
+    inputRequests: _inputRequests,
+    closedInputRequests,
+    approvalCards: _approvalCards, // The viewer serializer publishes only public card fields.
+    composerCardReceipts: _composerCardReceipts,
+    externalBotDirectLink,
+    externalBotBridgeFence: _externalBotBridgeFence,
+    // Sent as the line each answered card shows, never the answer it holds.
+    waitingAnswers,
+    checkpoint,
+    ...rest
+  } = conversation
+  const serializedCheckpoint = serializeSessionCheckpoint(checkpoint)
+
+  if (serializedCheckpoint) rest.checkpoint = serializedCheckpoint
+
+  // Mexerica (MEP-1782): the points a running turn is under are the owner's automation text.
+  if (rest.claudeCodePreviewContext) {
+    const { runStopPoints: _points, ...context } =
+      rest.claudeCodePreviewContext as ConversationPreviewContext
+
+    rest.claudeCodePreviewContext = context
+  }
+  if (externalBotDirectLink) rest.externalBotDirect = true
+  const open = openInputRequests(conversation as ConversationInputRequests, answering).map(
+    ({
+      slackMessages: _slackMessages,
+      slackPublishPending: _slackPublishPending,
+      runStopPoints: _runStopPoints,
+      explain: _explain,
+      revision,
+      ...publicRequest
+      // Mexerica (MEP-1782): always sent, so an app knows this server takes it back with an answer.
+    }) => ({ ...publicRequest, revision: revision ?? 0 }),
+  )
+
+  // Mexerica (MEP-1740): its presence tells an app this server can explain the question.
+  for (const request of open) {
+    const stored = (conversation as ConversationInputRequests).inputRequests?.find(
+      ({ id }) => id === request.id,
+    )
+    const explain = stored && publicExplanation(stored, conversation.botTopicOf)
+
+    if (explain) Object.assign(request, { explain })
+  }
+
+  if (open.length > 0) rest.inputRequests = open
+  const answeredInChat = (closedInputRequests as ClosedInputRequest[] | undefined)
+    ?.filter((request) => request.outcome === 'answered_in_chat')
+    .map(({ id: requestId, messageId }) => ({ requestId, messageId }))
+
+  if (answeredInChat?.length) rest.answeredInChat = answeredInChat
+  const waiting = waitingNotes(waitingAnswers, conversation.runtimeLabel)
+
+  if (waiting.length > 0) rest.waitingAnswers = waiting
+
+  if (rest.tokenUsage && typeof rest.tokenUsage === 'object') {
+    rest.tokenUsage = withCostUsd(rest.tokenUsage as AgentTokenUsageSummary)
+  }
+
+  return rest
+}

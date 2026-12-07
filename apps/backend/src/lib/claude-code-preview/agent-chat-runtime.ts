@@ -1,0 +1,326 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint-disable max-lines -- the origin's file plus the Mexerica hooks */
+import { getConversationPreviewAttachment } from '@/lib/agent/db'
+import { loadRefreshResumeFence, setSessionResumeFence } from '@/mexerica/handoff-admission'
+import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
+import { admitDelta } from '@/lib/agent/memory-slots/delta'
+import { RunHandoff } from '@/lib/lifecycle'
+import { matchesCompactionTarget } from '@/mexerica/auto-compaction/policy'
+import { compactionBlocksPrompt, finishRuntimePrompt } from '@/mexerica/auto-compaction/runtime'
+import {
+  confirmTopicPromptModel,
+  readTopicModel,
+  topicModelUnavailable,
+} from '@/mexerica/bot-topics/model'
+import { computerWaitDeliveryFor } from '@/mexerica/computer-wait/rules'
+import { publicSearchUnavailable } from '@/mexerica/engine/public-search-policy'
+import { CUT_STOP_REASON, isClaudeCut } from '@/mexerica/cut-reply/cut'
+import { prepareFileTouchTurn } from '@/mexerica/file-touch/preview'
+import { mexericaPromptContext } from '@/mexerica/turn-undo/prompt-context'
+import { withZipContents } from '@/mexerica/zip/attached-zips'
+
+import { registry } from './agent-chat-registry'
+import {
+  setClaudeCodeAutonomousPermissionHandler,
+  setClaudeCodeAutonomousUpdateHandler,
+} from './autonomous-session-observer'
+import { markBackgroundWorkLost } from './background-work'
+import { openConversationSession } from './open-conversation-session'
+import { pendingTurnDefaults } from './own-session-config'
+import { promptFailure } from './prompt-failure'
+import { promptLead } from './prompt-lead'
+import { redactedPromptUpdates } from './redacted-prompt-updates'
+import { materializeRuntimeAttachments } from './runtime-attachments'
+import { noteTurnSignIn } from './runtime-auth-refusal'
+import { assertConversationRuntimeAvailable } from './runtime-portability-store'
+import { refusal } from './runtime-refusal'
+import {
+  previewSessionPrincipalChanged,
+  sessionContextStale,
+  turnDefaults,
+} from './session-context'
+import { credentialPushTarget, pushSessionCredentials } from './session-credential-push'
+import { probeExecutionState } from './session-execution-state'
+import { observeSession, resumeSessionOn } from './session-reattach'
+import {
+  MAX_PREVIEW_CONVERSATION_ID_LENGTH,
+  cancelActiveTeamTurn,
+  RUNTIME_CWD,
+} from './team-openab-runtime'
+import { renewTurnCredentials } from './turn-credential-renewal'
+import { probeFailure } from './turn-diagnostics'
+
+import type { PromptTurnArgs } from './prompt-turn-args'
+import type { TeamSession } from './team-openab-runtime'
+import type { PreviewPromptResult } from '@/mexerica/auto-compaction/runtime'
+
+export {
+  previewRuntimeObservability,
+  cancelPreviewConversationSession,
+} from './agent-chat-registry'
+
+export { openConversationSession } from './open-conversation-session'
+export { setClaudeCodeAutonomousUpdateHandler, setClaudeCodeAutonomousPermissionHandler }
+export type {
+  ClaudeCodeAutonomousContext,
+  ClaudeCodeAutonomousPermission,
+  ClaudeCodeAutonomousUpdate,
+} from './autonomous-session-observer'
+export { resolveConversationChatRuntime } from './conversation-chat-route'
+export type { ConversationChatRuntime } from './conversation-chat-route'
+
+// A handoff lets go of the stream only; the runtime keeps running the turn.
+const cancels = (signal: AbortSignal) => signal.aborted && !(signal.reason instanceof RunHandoff)
+
+export {
+  SESSION_CONTEXT_REFRESH_MS,
+  previewSessionPrincipalChanged,
+  sessionContextStale,
+} from './session-context'
+
+/** One active turn per OpenAB session. `unsent` means the agent never received it. */
+export const runClaudeCodePreviewPrompt = (args: Parameters<typeof promptTurn>[0]) =>
+  noteTurnSignIn(args.teamId, args.endpoint.runtimeId, promptTurn(args))
+
+async function promptTurn(args: PromptTurnArgs): Promise<PreviewPromptResult> {
+  if (args.conversationId.length > MAX_PREVIEW_CONVERSATION_ID_LENGTH) {
+    throw new Error('Conversation id is invalid.')
+  }
+  await assertConversationRuntimeAvailable(args.conversationId)
+  const [currentAttachment, topicModel] = await Promise.all([
+    getConversationPreviewAttachment(args.conversationId, args.teamId),
+    readTopicModel({
+      sessionId: args.conversationId,
+      teamId: args.teamId,
+      userId: args.conversationOwnerUserId ?? args.userId,
+    }),
+  ])
+
+  if (topicModel && topicModel.runtimeId !== args.endpoint.runtimeId) throw topicModelUnavailable()
+  const { compaction, captureCompletionSnapshot: capture } = args
+  const compactionTarget = compaction?.target
+
+  if (compactionTarget && currentAttachment?.openabSessionId !== compactionTarget.sessionId)
+    return { stopReason: 'cancelled', unsent: true }
+  if (currentAttachment && !sameRuntimeUrl(currentAttachment.runtimeUrl, args.endpoint.url))
+    throw new Error('Conversation runtime changed. Retry this message.')
+  let fresh = false
+  const open = () =>
+    openConversationSession(
+      args.teamId,
+      args.conversationId,
+      args.userId,
+      args.locale,
+      args.endpoint,
+      args.mcpServers ?? [],
+      args.systemPrompt,
+      args.runtime,
+      () => {
+        fresh = true
+      },
+      args.conversationOwnerUserId ?? args.userId,
+    )
+  // Ask admission before resuming the session here: its output goes to the last replica
+  // to resume it, so a refused message must not take a running turn away (#4540).
+  const observe = () =>
+    probeExecutionState({
+      teamId: args.teamId,
+      sessionId: args.conversationId,
+      userId: args.conversationOwnerUserId ?? args.userId,
+      agentRuntime: args.endpoint.provider ?? 'claude-code',
+      runtimeId: args.endpoint.runtimeId,
+      claudeCodePreview: { runtimeUrl: args.endpoint.url, openabSessionId },
+    }).catch(async (cause: unknown) => {
+      throw await probeFailure(cause, args.conversationId, args.endpoint)
+    })
+  const openabSessionId = currentAttachment?.openabSessionId ?? (await open()).openabSessionId
+  const observed = await observe()
+
+  if (compactionTarget && !matchesCompactionTarget(compactionTarget, observed))
+    return { stopReason: 'cancelled', unsent: true }
+  if (observed.schemaVersion === 2 && observed.phase === 'resume_disconnected') {
+    if (args.publicSearchRevision) throw publicSearchUnavailable()
+    await resumeSessionOn(await open(), await registry.acquire(args.teamId, args.endpoint))
+    const reattached = await observe()
+
+    // Still parked: the next prompt would only land here again. Fail this one.
+    if (reattached.schemaVersion === 2 && reattached.phase === 'resume_disconnected')
+      throw new Error('The agent could not be reattached to its background work. Try again later.')
+    // The same refusal admission gives a busy runtime: the client keeps the
+    // message queued and sends it once the continuation finishes.
+    throw refusal(
+      'Reconnected to the agent; it is continuing after a background task. Send again once it finishes.',
+    )
+  }
+  if (observed.schemaVersion !== 2)
+    throw new Error(
+      typeof observed.label === 'string' ? observed.label : 'Agent is not accepting messages',
+    )
+  if (!observed.actions?.send)
+    throw refusal(observed.label ?? 'The agent cannot accept a message yet')
+
+  const session = await open()
+  const principalChanged = previewSessionPrincipalChanged(session, args.userId, args.runtime)
+
+  const nextContext = {
+    mcpServers: args.mcpServers ?? session.mcpServers,
+    systemPrompt: args.systemPrompt ?? (principalChanged ? undefined : session.systemPrompt),
+    runtime: {
+      ...(args.runtime || principalChanged ? args.runtime : session.runtime),
+      defaults: turnDefaults(session, currentAttachment),
+      // Fixed when the session opened; a turn's own runtime context never carries it.
+      workingDirectory: session.runtime?.workingDirectory,
+    },
+    userId: args.userId,
+    conversationOwnerUserId: args.conversationOwnerUserId ?? args.userId,
+    locale: args.locale,
+  }
+  const activeTurn = {
+    cancelled: cancels(args.signal),
+    ...(args.turnKey ? { turnKey: args.turnKey } : {}),
+    ...(args.turnOrigin ? { turnOrigin: args.turnOrigin } : {}),
+  } as NonNullable<TeamSession['activeTurn']>
+  const onAbort = () => {
+    if (!cancels(args.signal)) return
+    activeTurn.cancelled = true
+    if (session.activeTurn === activeTurn) cancelActiveTeamTurn(session)
+  }
+
+  let renewal: ReturnType<typeof renewTurnCredentials> | undefined
+  let fileTouch: ReturnType<typeof prepareFileTouchTurn>
+
+  args.signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    // Later turns stay on the runtime the conversation was placed on, even if
+    // the team's resolved runtime set has changed since.
+    const client = await registry.acquire(session.teamId, session.endpoint)
+
+    activeTurn.client = client
+    if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+    nextContext.runtime.defaults = await pendingTurnDefaults(client, session, currentAttachment)
+    if (topicModel)
+      nextContext.runtime.defaults = { ...nextContext.runtime.defaults, model: topicModel.modelId }
+    if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+    // Even on the same transport a different actor needs fresh credentials and context.
+    const rebind = session.client !== client || principalChanged
+
+    if (rebind || sessionContextStale(session, Date.now())) {
+      const fence = await loadRefreshResumeFence(session, args.conversationId, args.teamId)
+      const { alive } = await client.loadSession(
+        session.openabSessionId,
+        RUNTIME_CWD,
+        nextContext.mcpServers,
+        nextContext.systemPrompt,
+        nextContext.runtime,
+        fence,
+      )
+
+      if (fence) setSessionResumeFence(session, fence)
+      session.contextDeliveredAt = Date.now()
+      if (!alive) fresh = await markBackgroundWorkLost(session, 'session_lost')
+      if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+      // Transport routing only; runtime admission owns execution.
+      if (rebind) {
+        session.client = client
+        observeSession(session)
+      }
+    }
+    const files = args.attachments ?? []
+    const attachments = await withZipContents(
+      args.userId,
+      files,
+      materializeRuntimeAttachments(
+        args.teamId,
+        args.conversationOwnerUserId ?? args.userId,
+        args.endpoint,
+        files,
+      ),
+    )
+
+    if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+    const { lead, given, instructions } = await promptLead(
+      session,
+      args,
+      fresh,
+      attachments.length > 0,
+    )
+    const target = credentialPushTarget(session)
+    const text = redactedPromptUpdates(args.onTextDelta, args.onAgentUpdate, target)
+
+    if (args.renewRuntimeEnv)
+      renewal = renewTurnCredentials({
+        installed: nextContext.runtime.env,
+        mint: args.renewRuntimeEnv,
+        push: (expected, next) => pushSessionCredentials(target, expected, next),
+      })
+    let personal = (await args.personalMemory?.(session).catch(() => {})) ?? undefined
+    const projectMemory = (await args.projectMemory?.(session).catch(() => {})) ?? undefined
+
+    if (args.projectMemory && session.runtime?.workingDirectory && !projectMemory)
+      personal = undefined
+
+    if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+    const computerWaitDelivery = args.authorizeComputerWait
+      ? await computerWaitDeliveryFor(client.supportsComputerWait, args.authorizeComputerWait)
+      : undefined
+
+    if (compaction && (await compactionBlocksPrompt(args, session.openabSessionId, fresh)))
+      return { stopReason: 'cancelled', unsent: true }
+    if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+    if (!args.publicSearchRevision)
+      fileTouch = prepareFileTouchTurn(session, args, activeTurn, fresh)
+    const fileTouchLead = await fileTouch?.lead()
+
+    if (topicModel)
+      await confirmTopicPromptModel(client, session.openabSessionId, topicModel.modelId)
+    if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
+    if (args.beforePrompt && !(await args.beforePrompt()))
+      return { stopReason: 'cancelled', unsent: true }
+    const result = await client
+      .prompt(
+        session.openabSessionId,
+        args.text,
+        text.onTextDelta,
+        fileTouch?.forwardUpdates(text.onAgentUpdate) ?? text.onAgentUpdate,
+        args.onPermissionRequest,
+        () => {
+          args.onPromptAccepted?.()
+          if (!activeTurn.cancelled) admitDelta(session, personal)
+          Object.assign(session, nextContext)
+          void given?.()
+          session.turnKey = args.turnKey
+          session.nextPromptExecutionId = args.executionId
+          session.turnOrigin = args.turnOrigin
+          session.activeTurn = activeTurn
+          fileTouch?.accepted()
+          if (activeTurn.cancelled) client.cancel(session.openabSessionId)
+        },
+        {
+          ...nextContext,
+          instructionsUpdate: instructions,
+          engineTopicRelay: args.engineTopicRelay,
+          projectMemory,
+          computerWaitDelivery,
+          triggerTimeoutMs: args.triggerTimeoutMs,
+          ...mexericaPromptContext(args, session),
+        },
+        attachments,
+        [personal, fileTouchLead, lead].filter(Boolean).join('\n\n'),
+      )
+      .catch(async (error: unknown) => {
+        if (isClaudeCut(error)) return { stopReason: CUT_STOP_REASON }
+        throw await promptFailure(error, session, nextContext.runtime.defaults)
+      })
+      .finally(() => text.flush())
+
+    return await finishRuntimePrompt(client, session, result, text.last(), capture)
+  } finally {
+    fileTouch?.stop()
+    renewal?.stop()
+    args.signal.removeEventListener('abort', onAbort)
+    if (session.activeTurn === activeTurn) {
+      session.activeTurn = undefined
+    }
+  }
+}

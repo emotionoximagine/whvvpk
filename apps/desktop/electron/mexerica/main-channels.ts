@@ -1,0 +1,36 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+import { botPacksChannels } from './bot-packs'
+import { botToolsChannels } from './bot-tools'
+import { chatPreviewChannels } from './chat-previews'
+import { computerUseChannels } from './computer-use-channels'
+import { outsideCheckChannels } from './outside-check'
+import { imageChannels } from './images'
+import { reservedBotChannels } from './reserved-bots'
+import { planStatusChannels } from './plan-status'
+import { researchChannels } from './research'
+import { skillApprovalChannels } from './skill-approval'
+import { skillLinkChannels } from './skill-links'
+import { skillPackChannels } from './skill-packs'
+import { skillsDiscoverChannels } from './skills-discover'
+import { whatsappChannels } from './whatsapp'
+
+export { startCalendlyNotices } from './calendly-notices'
+export { startSkillPackNotices } from './skill-pack-notices'
+
+/** The IPC channels Mexerica adds to the main process, spread into main.ts's. */
+export const mexericaChannels = {
+  ...skillPackChannels,
+  ...skillLinkChannels,
+  ...skillsDiscoverChannels,
+  ...skillApprovalChannels,
+  ...chatPreviewChannels,
+  ...whatsappChannels,
+  ...botToolsChannels,
+  ...reservedBotChannels,
+  ...botPacksChannels,
+  ...planStatusChannels,
+  ...computerUseChannels,
+  ...researchChannels,
+  ...outsideCheckChannels,
+  ...imageChannels,
+}

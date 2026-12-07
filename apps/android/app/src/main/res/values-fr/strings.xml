@@ -1,0 +1,45 @@
+<!-- Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE. -->
+<resources>
+    <string name="welcome_body">Connectez-vous ou créez un compte.</string>
+    <string name="sign_in">Se connecter</string>
+    <string name="signing_in">Connexion…</string>
+    <string name="sign_out">Se déconnecter</string>
+    <string name="account">Compte</string>
+    <string name="profile_close_account">Fermer la page du compte</string>
+    <string name="done">Terminé</string>
+    <string name="cancel">Annuler</string>
+    <string name="try_again">Réessayer</string>
+    <string name="search_plans">Rechercher des plans</string>
+    <string name="filter_chats">Filtrer les travaux</string>
+    <string name="filter_plans">Filtrer les plans</string>
+    <string name="team_chats">Travaux de l’équipe</string>
+    <string name="show_dismissed">Afficher les éléments ignorés</string>
+    <string name="ask_nuphos">Demandez n’importe quoi à Mexerica…</string>
+    <string name="queue_message">Mettre un message en file d’attente…</string>
+    <string name="send">Envoyer</string>
+    <string name="stop">Arrêter</string>
+    <string name="no_chats">Aucun travail pour l’instant</string>
+    <string name="no_chats_body">Les travaux que vous lancez s’affichent ici. Touchez + pour en lancer un.</string>
+    <string name="couldnt_load_chats">Impossible de charger les travaux</string>
+    <string name="couldnt_load_plans">Impossible de charger les plans</string>
+    <string name="couldnt_load_teams">Impossible de charger les équipes</string>
+    <string name="loading_chats">Chargement des travaux…</string>
+    <string name="page_agent">Travaux</string>
+    <string name="page_triggers">Déclencheurs</string>
+    <string name="switch_page">Changer de page</string>
+    <string name="approve">Approuver</string>
+    <string name="approve_once">Approuver une fois</string>
+    <string name="deny">Refuser</string>
+    <string name="auto_mode">Mode automatique</string>
+    <string name="bypass_permissions">Accès complet</string>
+    <string name="shell_desktop_trackpad">Faites glisser pour déplacer le pointeur. Touchez pour cliquer, faites glisser à deux doigts pour défiler.</string>
+    <string name="reply_failed_tools">Ce modèle n’accepte pas les outils. Choisissez un autre modèle.</string>
+    <string name="reply_failed_offline">L’ordinateur du bot est éteint ou hors connexion.</string>
+    <string name="reply_failed_auth">La clé ou le fournisseur du bot a été refusé.</string>
+    <string name="reply_failed_usage">La limite d’utilisation est atteinte.</string>
+    <string name="reply_failed_timeout">Le bot a mis trop de temps à répondre.</string>
+    <string name="reply_failed_opencode_config">Mexerica sur cet ordinateur est trop ancien pour ce bot. Mettez l’app à jour.</string>
+    <string name="reply_failed_no_model">Aucun modèle n’est choisi. Connectez une IA ou choisissez un modèle pour ce bot, puis renvoyez le message.</string>
+    <string name="reply_failed_unknown">Le bot n’a pas pu répondre.</string>
+    <string name="reply_failed_chat_model_incompatible">Ce modèle ne permet pas de discuter. Choisissez un autre modèle.</string>
+</resources>

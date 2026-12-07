@@ -1,0 +1,88 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+
+import { api } from '../../api'
+import { toast } from '../../components/ui/toast'
+import { t } from '../../i18n'
+import { queryKeys } from '../../lib/query/keys'
+import { nextOccurrencesAfter } from '../../views/triggers/calendar/occurrences'
+
+import type {
+  AgentTrigger,
+  CreateAgentTriggerInput,
+  UpdateAgentTriggerInput,
+} from '../../api/agent-trigger-types'
+
+export const conversationTriggersQuery = (teamId: string, sessionId: string) =>
+  queryOptions({
+    queryKey: queryKeys.triggerList(teamId, 'conversation', sessionId),
+    queryFn: () => api.agentListTriggers(teamId, sessionId),
+    enabled: Boolean(teamId && sessionId),
+    refetchInterval: 30_000,
+  })
+
+export const triggerQuery = (teamId: string, id: string) =>
+  queryOptions({
+    queryKey: queryKeys.trigger(teamId, id),
+    queryFn: () => api.agentGetTrigger(id, teamId),
+    refetchOnMount: 'always' as const,
+  })
+
+export function useCreateTrigger(teamId: string) {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationKey: queryKeys.triggers(teamId),
+    mutationFn: (input: CreateAgentTriggerInput) => api.agentCreateTrigger(input, teamId),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.triggers(teamId) }),
+  })
+}
+
+export function useUpdateTrigger(teamId: string) {
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationKey: queryKeys.triggers(teamId),
+    mutationFn: ({ id, patch }: { id: string; patch: UpdateAgentTriggerInput }) =>
+      api.agentUpdateTrigger(id, patch, teamId),
+    onSuccess: (updated, { id, patch }) => {
+      client.setQueriesData<AgentTrigger[]>({ queryKey: queryKeys.triggerList(teamId) }, (rows) =>
+        rows?.map((row) => {
+          if (row.id !== id) return row
+          const scheduleChanged = patch.cronExpression !== undefined || patch.timeZone !== undefined
+          const enabled = updated.enabled
+
+          return {
+            ...row,
+            name: updated.name,
+            messageTemplate: updated.messageTemplate,
+            eventOnlyMessage: updated.eventOnlyMessage,
+            cronExpression: updated.cronExpression,
+            timeZone: updated.timeZone,
+            expiresAt: updated.expiresAt,
+            timeoutSeconds: updated.timeoutSeconds,
+            stopPoints: updated.stopPoints,
+            notifyMode: updated.notifyMode,
+            newsRuns: updated.newsRuns,
+            scheduledGate: updated.scheduledGate,
+            updatedAt: updated.updatedAt,
+            enabled,
+            nextRunAt:
+              enabled && row.triggerType === 'cron'
+                ? (nextOccurrencesAfter(
+                    updated.cronExpression ?? '',
+                    new Date(),
+                    1,
+                    updated.timeZone,
+                  )[0]?.toISOString() ?? null)
+                : null,
+            ...(scheduleChanged ? { scheduleDescription: undefined } : {}),
+            ...(patch.enabled === true ? { executionAuthorizationError: undefined } : {}),
+          }
+        }),
+      )
+      void client.invalidateQueries({ queryKey: queryKeys.triggers(teamId) })
+    },
+    onError: (error) => toast.apiError(t('Could not update triggers. Try again.'), error),
+  })
+}

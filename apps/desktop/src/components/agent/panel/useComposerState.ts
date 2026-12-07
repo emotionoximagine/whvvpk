@@ -1,0 +1,282 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { useEffect, useRef, useState } from 'react'
+
+import { api } from '../../../api'
+import { t } from '../../../i18n/index.ts'
+import { composerTextState } from '../../../lib/composerTextState'
+import { useComposerPlaceholder } from '../../../mexerica/chat/useComposerPlaceholder'
+import { useImageThumbUrls } from '../../../mexerica/image-annotation/useImageThumbUrls'
+import { useNextPromptOffer } from '../../../mexerica/next-prompt/offer'
+import { pendingImageMarkers } from '../../../mexerica/pendingImageMarkers'
+import { useComposerAttachmentPaths } from '../../../mexerica/useComposerAttachmentPaths'
+
+import { isImageAttachmentPath } from './attachments'
+import { focusAtEndSoon, readEditorText, renumberImageRefs } from './composerSerialize'
+import { AGENT_COMPACT_PLACEHOLDER, AGENT_PLACEHOLDER_PROMPTS } from './constants'
+
+import type { LocalAgentSessionInfo, LocalSessionSource } from '../../../api'
+import type { PasteItem } from './useComposerPaste'
+
+export type ComposerState = ReturnType<typeof useComposerState>
+
+export function useComposerState({
+  hero,
+  readOnly,
+  readOnlyPlaceholder,
+  streaming,
+  autoFocus,
+  focusKey,
+  promptSuggestion,
+  promptSuggestionId,
+  placeholder,
+}: {
+  hero: boolean
+  readOnly: boolean
+  readOnlyPlaceholder?: string
+  streaming: boolean
+  autoFocus: boolean
+  /** The conversation shown; switching to another one takes the caret even mid-reply or with a draft. */
+  focusKey?: string
+  promptSuggestion?: string | null
+  promptSuggestionId?: string
+  /** The idle text, e.g. a channel's "Message #name"; offers no Tab completion. */
+  placeholder?: string
+}) {
+  const placeholderPool = AGENT_PLACEHOLDER_PROMPTS
+  const [example] = useState(
+    () => placeholderPool[Math.floor(Math.random() * placeholderPool.length)],
+  )
+  const nextPrompt = useNextPromptOffer(
+    focusKey,
+    promptSuggestionId,
+    hero ? null : promptSuggestion,
+  )
+  const idlePlaceholder = hero ? example : (placeholder ?? AGENT_COMPACT_PLACEHOLDER)
+  const attachments = useComposerAttachmentPaths()
+  const { filePaths, deferredPreviewPaths, setFilePaths, setFolderPaths } = attachments
+  // Pasted files still being read, or that failed; see useComposerPaste.
+  const [pasteItems, setPasteItems] = useState<PasteItem[]>([])
+  // Data-URL previews for image attachments so the composer shows a thumbnail
+  // instead of a generic chip. Keyed by path; loaded lazily.
+  const [imageThumbs, setImageThumbs] = useState<Record<string, string>>({})
+  const { revokeThumb, replaceImageAttachment } = useImageThumbUrls({
+    filePaths,
+    setFilePaths,
+    setImageThumbs,
+  })
+
+  useEffect(() => {
+    const missing = filePaths.filter(
+      (p) => isImageAttachmentPath(p) && !deferredPreviewPaths.includes(p) && !(p in imageThumbs),
+    )
+
+    if (missing.length === 0) return
+    let cancelled = false
+
+    void (async () => {
+      for (const p of missing) {
+        try {
+          const img = await api.readImageAttachment(p)
+
+          if (cancelled || !img) continue
+          setImageThumbs((prev) => ({ ...prev, [p]: img.url }))
+        } catch {
+          // Ignore — a failed preview just falls back to the placeholder icon.
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [filePaths, deferredPreviewPaths, imageThumbs])
+  // A contenteditable editor has two kinds of "empty":
+  //
+  // - `hasEditorContent` is visual. Any character, including a space, means the
+  //   user has started typing and the ghost placeholder must get out of the way.
+  // - `isEmpty` is semantic. Whitespace is still not a message, so send remains
+  //   disabled and parent empty-state behavior remains unchanged.
+  //
+  // The editor's DOM is the source of truth — we don't try to round-trip a
+  // `value` prop because contenteditable doesn't behave like a controlled input.
+  const [hasEditorContent, setHasEditorContent] = useState(false)
+  const [isEmpty, setIsEmpty] = useState(true)
+
+  const [composing, setComposing] = useState(false)
+  const canCompleteSuggestion =
+    (hero || Boolean(nextPrompt)) &&
+    !hasEditorContent &&
+    filePaths.length === 0 &&
+    pasteItems.length === 0 &&
+    !readOnly &&
+    !streaming &&
+    !composing
+  const ref = useRef<HTMLDivElement>(null)
+  const composingRef = useRef(false)
+  const editListenerRef = useRef<(() => void) | null>(null)
+  const lastSeenSeedNonce = useRef<number | null>(null)
+  const { displayedPlaceholder, placeholderRef, swapPlaceholder } =
+    useComposerPlaceholder(idlePlaceholder)
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false)
+  const [localSessionsBySource, setLocalSessionsBySource] = useState<
+    Partial<Record<LocalSessionSource, LocalAgentSessionInfo[]>>
+  >({})
+  const [localSessionsLoading, setLocalSessionsLoading] = useState<
+    Partial<Record<LocalSessionSource, boolean>>
+  >({})
+  const [localSessionsError, setLocalSessionsError] = useState<
+    Partial<Record<LocalSessionSource, string>>
+  >({})
+
+  function readText(): string {
+    return readEditorText(ref.current)
+  }
+
+  function syncEmpty() {
+    const text = readText()
+    const pendingImage = pendingImageMarkers(ref.current).length > 0
+
+    // Chromium leaves a <br> behind once everything is deleted. The text is
+    // empty, so make the DOM empty too; otherwise the next insertion (a Tab
+    // suggestion, a slash command) lands after that <br>, on a second line.
+    if (!text && !pendingImage && !composingRef.current) ref.current?.replaceChildren()
+    const state = composerTextState(text)
+
+    setHasEditorContent(state.hasContent || pendingImage)
+    setIsEmpty(!state.canSendText)
+    editListenerRef.current?.()
+  }
+
+  function clearEditor() {
+    // An image pasted while the previous message was leaving belongs to the next draft.
+    const pendingImages = pendingImageMarkers(ref.current)
+
+    ref.current?.replaceChildren(...pendingImages)
+    setHasEditorContent(pendingImages.length > 0)
+    setIsEmpty(true)
+    editListenerRef.current?.()
+  }
+
+  function removeAttachment(filePath: string) {
+    const image = filePaths.filter(isImageAttachmentPath).indexOf(filePath) + 1
+
+    if (image > 0 && ref.current) {
+      renumberImageRefs(ref.current, image)
+      syncEmpty()
+    }
+    revokeThumb(filePath)
+    setFilePaths((prev) => prev.filter((path) => path !== filePath))
+    setFolderPaths((prev) => {
+      if (!prev.has(filePath)) return prev
+      const next = new Set(prev)
+
+      next.delete(filePath)
+
+      return next
+    })
+    setImageThumbs((prev) => {
+      if (!(filePath in prev)) return prev
+      const next = { ...prev }
+
+      delete next[filePath]
+
+      return next
+    })
+  }
+
+  function onCompositionStart() {
+    composingRef.current = true
+    setComposing(true)
+  }
+
+  function onCompositionEnd() {
+    composingRef.current = false
+    setComposing(false)
+    syncEmpty()
+  }
+
+  function seedAlreadySeen(nonce: number) {
+    if (lastSeenSeedNonce.current === nonce) return true
+    lastSeenSeedNonce.current = nonce
+
+    return false
+  }
+
+  useEffect(() => {
+    if (!autoFocus || readOnly || streaming || !isEmpty) return
+    const frame = window.requestAnimationFrame(() => {
+      ref.current?.focus({ preventScroll: true })
+    })
+
+    return () => window.cancelAnimationFrame(frame)
+    // Not on `autoFocus` itself: a click that focuses a split pane keeps what it clicked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEmpty, readOnly, streaming])
+
+  useEffect(() => {
+    // After the draft restore, so typing continues the draft rather than prefixing it.
+    if (autoFocus && !readOnly) return focusAtEndSoon(ref)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey])
+
+  // Hidden until shown in front, as a chat's pane is while its kind loads, it takes the caret
+  // then (#5447), also when it mounted hidden with autoFocus already on (#5692); a pane on
+  // screen that a click brings forward does not. Not cancelled by the next render, which may
+  // come before the frame.
+  const wasHidden = useRef(false)
+
+  useEffect(() => {
+    const hidden = ref.current?.checkVisibility() === false
+
+    if (hidden || !autoFocus) wasHidden.current = hidden
+    else if (wasHidden.current && !readOnly) {
+      wasHidden.current = false
+      focusAtEndSoon(ref)
+    }
+  })
+
+  useEffect(() => {
+    const next = readOnly
+      ? (readOnlyPlaceholder ?? t('This task is read-only'))
+      : streaming
+        ? t('Replying...')
+        : idlePlaceholder
+
+    swapPlaceholder(next)
+  }, [idlePlaceholder, readOnly, readOnlyPlaceholder, streaming, swapPlaceholder])
+
+  return {
+    nextPrompt,
+    suggestedPrompt: nextPrompt?.text ?? example,
+    ...attachments,
+    pasteItems,
+    setPasteItems,
+    imageThumbs,
+    setImageThumbs,
+    hasEditorContent,
+    isEmpty,
+    canCompleteSuggestion,
+    ref,
+    composingRef,
+    editListenerRef,
+    placeholderRef,
+    displayedPlaceholder,
+    attachmentMenuOpen,
+    setAttachmentMenuOpen,
+    localSessionsBySource,
+    setLocalSessionsBySource,
+    localSessionsLoading,
+    setLocalSessionsLoading,
+    localSessionsError,
+    setLocalSessionsError,
+    readText,
+    syncEmpty,
+    clearEditor,
+    onCompositionStart,
+    removeAttachment,
+    replaceImageAttachment,
+    onCompositionEnd,
+    seedAlreadySeen,
+  }
+}

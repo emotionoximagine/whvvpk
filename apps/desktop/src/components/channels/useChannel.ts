@@ -1,0 +1,173 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useContext, useEffect } from 'react'
+
+import { api } from '../../api.ts'
+import { WorkspaceTabContext } from '../../hooks/useWorkspaceTab.ts'
+import { useChatSwitchShown } from '../../lib/chatSwitchTiming.ts'
+import { onChatTitleChanged } from '../../lib/chatTitleEvents.ts'
+import { queryKeys } from '../../lib/query/keys.ts'
+import { prefetchTask } from '../agent/panel/taskTranscript.ts'
+
+import { pushed, useAgentChanges, usePushed } from './agentChanges.ts'
+import { channelRevision } from './channelRevision.ts'
+import { listedConversation } from './channelShared.ts'
+
+import type { AgentConversation, AgentConversationDetail, ChannelAgent } from '../../api'
+import type { QueryClient, QueryState } from '@tanstack/react-query'
+
+// Only for a backend that predates the push of changes (agentChanges.ts, #3914).
+const POLL_MS = 4_000
+// With the push up, a chat with Bots in it still reads who is here this often: no push says
+// that a Bot's computer came back, only the presence its agents list carries (#6843).
+const PRESENCE_MS = 10_000
+const RETRY_MAX_MS = 60_000
+const TAIL = 200
+
+type Channel = { detail: AgentConversationDetail; agents: ChannelAgent[]; revision: string }
+
+/**
+ * Who is here on every load, since their presence changes without the chat. With a copy on
+ * hand, a cheap probe next to it and the rest only when it shows a change. A copy known to be
+ * behind (a push or a post changed the chat, see refreshChannel) skips the probe.
+ */
+export async function loadChannel(client: QueryClient, teamId: string, channelId: string) {
+  const last = client.getQueryData<Channel>(queryKeys.channel(teamId, channelId))
+  const all = () =>
+    api.agentGetConversation(channelId, teamId, { tail: TAIL, runtimeState: 'omit' })
+  const probe = () =>
+    api.agentGetConversation(channelId, teamId, { tail: 1, messages: 'omit', runtimeState: 'omit' })
+  const [read, listed] = await Promise.all([
+    last?.revision ? probe() : all(),
+    api.agentListChannelAgents(channelId, teamId),
+  ])
+
+  if (last?.revision === channelRevision(read)) return { ...last, agents: listed.agents }
+  const detail = last?.revision ? await all() : read
+
+  return { detail, agents: listed.agents, revision: channelRevision(detail) }
+}
+
+/** Loads a Bot chat before it is opened, so it opens from memory. */
+export function prefetchChannel(client: QueryClient, teamId: string, channelId: string) {
+  void loadChannelAhead(client, teamId, channelId)
+}
+
+/** {@link prefetchChannel}, for a caller that waits until the chat is in memory. */
+export async function loadChannelAhead(client: QueryClient, teamId: string, channelId: string) {
+  const queryKey = queryKeys.channel(teamId, channelId)
+
+  // One that failed (a chat left or deleted) is read again only when it is opened.
+  if (client.getQueryState(queryKey)?.status === 'error') return
+  await client
+    .query({
+      queryKey,
+      queryFn: () => loadChannel(client, teamId, channelId),
+      gcTime: Infinity,
+      retry: false,
+    })
+    .catch(() => {})
+}
+
+/**
+ * The three most recent Bot chats and Tasks, loaded once the sidebar lists them and the team's push is up,
+ * so they open from memory and stay current: one loaded before the push could miss a change.
+ * Following starts here, as the app opens, not with the first chat.
+ */
+export function usePrefetchRecentChannels(teamId: string, listed: AgentConversation[] | undefined) {
+  const client = useQueryClient()
+  const loaded = listed !== undefined
+
+  useAgentChanges(teamId)
+  const up = usePushed(teamId)
+
+  useEffect(() => {
+    if (!loaded || !up) return
+    const rows = [
+      ...(client.getQueryData<AgentConversation[]>(queryKeys.agentSessions(teamId)) ?? []),
+    ].sort((a, b) => Date.parse(b.lastActiveAt) - Date.parse(a.lastActiveAt))
+    const recent = (channel: boolean) =>
+      rows.filter((row) => (row.kind === 'channel') === channel).slice(0, 3)
+
+    for (const row of recent(true)) prefetchChannel(client, teamId, row.sessionId)
+    for (const row of recent(false)) prefetchTask(client, teamId, row.sessionId)
+  }, [client, teamId, loaded, up])
+}
+
+/** After a post or an agent change, from any pane showing the channel: fetch it all now. */
+export function refreshChannel(client: QueryClient, teamId: string, channelId: string) {
+  const queryKey = queryKeys.channel(teamId, channelId)
+
+  client.setQueryData<Channel>(queryKey, (last) => last && { ...last, revision: '' })
+
+  return client.invalidateQueries({ queryKey, exact: true })
+}
+
+/** While failing, wait longer the longer it has failed: by how long since the last success,
+ *  or for a channel that never loaded, by how many times it failed (8, 16, 32, then 60 s). */
+export function channelRetryMs(state: QueryState<Channel>): number {
+  if (state.status !== 'error') return POLL_MS
+  // From timestamps fixed per attempt: a rerender re-arms the timer whenever this changes.
+  const failingFor = state.dataUpdatedAt
+    ? state.errorUpdatedAt - state.dataUpdatedAt
+    : POLL_MS * 2 ** state.errorUpdateCount
+
+  return Math.min(RETRY_MAX_MS, Math.max(2 * POLL_MS, failingFor))
+}
+
+/** Where the backend pushes changes, only a chat with Bots in it polls, for their presence. */
+export const presencePollMs = (state: QueryState<Channel>) =>
+  state.data?.agents.length ? PRESENCE_MS : false
+
+/**
+ * A channel's messages and agents, read again when the backend says it changed (or polled
+ * from a backend that predates that), and polled for its Bots' presence. A failing channel
+ * backs off, longer the longer it has failed.
+ */
+export function useChannel(teamId: string, channelId: string) {
+  const client = useQueryClient()
+
+  useAgentChanges(teamId)
+  // A background workspace tab stays mounted but hidden; outside any tab, the pane is on screen.
+  const tab = useContext(WorkspaceTabContext)
+  const { data } = useQuery({
+    queryKey: queryKeys.channel(teamId, channelId),
+    queryFn: () => loadChannel(client, teamId, channelId),
+    enabled: tab ? tab.isActive : true,
+    retry: false,
+    // Kept for as long as the app runs: a chat opened an hour ago opens from memory too.
+    gcTime: Infinity,
+    // Where the backend pushes changes, a poll only for presence; a failing read still retries.
+    refetchInterval: (query) =>
+      query.state.status !== 'error' && pushed(teamId)
+        ? presencePollMs(query.state)
+        : channelRetryMs(query.state),
+  })
+
+  const refresh = useCallback(
+    () => void refreshChannel(client, teamId, channelId),
+    [client, teamId, channelId],
+  )
+
+  // Renamed from its header or its sidebar row: read again for the new name.
+  useEffect(
+    () =>
+      onChatTitleChanged((change) => {
+        if (change.teamId === teamId && change.sessionId === channelId) refresh()
+      }),
+    [teamId, channelId, refresh],
+  )
+
+  const detail = data?.detail ?? null
+
+  useChatSwitchShown(channelId, 'bot', detail !== null)
+
+  // Until the chat loads, the sidebar's row says its name and its Bot, so the header and
+  // the composer open as they will stay.
+  return {
+    detail,
+    chat: detail ?? listedConversation(teamId, channelId),
+    agents: data?.agents ?? [],
+    refresh,
+  }
+}

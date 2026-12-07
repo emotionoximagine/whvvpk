@@ -1,0 +1,127 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import { useEffect, useState } from 'react'
+
+import { ThemeProvider } from '../../hooks/ThemeProvider'
+
+import { desktopBridge } from './desktop-bridge.ts'
+import { sky } from './copy.ts'
+import { SkybergaHudApp } from './SkybergaHudApp'
+
+import type { SkyKey } from './copy.ts'
+import type { DesktopBridge } from './desktop-bridge.ts'
+import type { SkybergaDictation, UseSkybergaDictation } from './dictation.ts'
+
+type Notice = Extract<
+  Parameters<Parameters<DesktopBridge['host']['onVoice']>[0]>[0],
+  { type: 'notice' }
+>['code']
+
+const NOTICE: Partial<Record<Notice, SkyKey>> = {
+  quick_paused: 'Skyberga is paused. Resume before running commands.',
+  quick_not_allowed: 'Switch to Act mode to run this instant command.',
+  quick_find_term_not_written:
+    'Find opened. Type the search term yourself; Skyberga did not write it.',
+  request_too_long:
+    'Your request went past 15 seconds, so Skyberga did not send it. Check the text in the box and send it yourself.',
+  request_missed: 'Skyberga heard its name but no request. Say “Skyberga” again and what you want.',
+  voice_unavailable: 'Voice input is unavailable right now.',
+  voice_local_unavailable: 'Voice input is unavailable right now.',
+  voice_permission_denied:
+    'Allow Mexerica to use the Microphone and Speech Recognition in System Settings › Privacy & Security, then try again.',
+  voice_language_missing:
+    'This Mac does not understand your language on its own yet. Add it in System Settings › Keyboard › Dictation, or turn off Voice on this Mac to use the voice from Settings › Voice.',
+}
+const noticeText = (code: Notice) =>
+  sky(
+    NOTICE[code] ??
+      'This instant command is not available on this device. Try asking Skyberga normally.',
+  )
+
+// The chat owns the microphone and the account. No general Desktop API in this partition.
+const usePanelDictation: UseSkybergaDictation = ({ onText }) => {
+  const [bridge] = useState(() => desktopBridge())
+  const [kind, setKind] = useState<SkybergaDictation['phase']['kind']>('idle')
+
+  useEffect(
+    () =>
+      bridge?.host.onVoice((update) => {
+        if (update.type === 'phase') setKind(update.phase)
+        else if (update.type === 'transcript') onText(update.text, { send: false })
+        else if (update.type === 'question') onText(update.text, { send: false, pointing: true })
+      }),
+    [bridge, onText],
+  )
+
+  return {
+    available: Boolean(bridge),
+    phase: { kind },
+    start: () => bridge?.host.request({ type: 'startVoice' }),
+    stop: () => bridge?.host.request({ type: 'stopVoice' }),
+    cancel: () => bridge?.host.request({ type: 'cancelVoice' }),
+  }
+}
+
+export function DesktopHud() {
+  const [bridge] = useState(() => desktopBridge())
+  const [conversationId, setConversation] = useState<string | null>(null)
+  const [inkVisible, setInkVisible] = useState(false)
+  const [quickNotice, setQuickNotice] = useState<string>()
+  const [waiting, setWaiting] = useState(false)
+
+  useEffect(() => {
+    let live = true
+
+    void bridge?.host.context().then((id) => {
+      if (live) setConversation(id)
+    })
+
+    return () => {
+      live = false
+    }
+  }, [bridge])
+  useEffect(() => bridge?.host.onInk?.(({ visible }) => setInkVisible(visible)), [bridge])
+
+  useEffect(
+    () =>
+      bridge?.host.onVoice((update) => {
+        if (update.type === 'notice') setQuickNotice(noticeText(update.code))
+        else if (update.type === 'wake') setWaiting(update.on)
+        // A transcript comes before the notice about it, so it may clear the one before.
+        else if (update.type !== 'phase' || update.phase === 'recording') setQuickNotice(undefined)
+      }),
+    [bridge],
+  )
+
+  if (!bridge || !conversationId) return null
+  const { api, host, resizeContent } = bridge
+
+  return (
+    <ThemeProvider isolated>
+      <SkybergaHudApp
+        cornerStatus
+        inkCount={inkVisible ? 1 : 0}
+        onClearInk={() => host.request({ type: 'clearInk' })}
+        api={api}
+        conversationId={conversationId}
+        theme="inherit"
+        useDictation={usePanelDictation}
+        onContentSize={resizeContent}
+        localNotice={
+          quickNotice ?? (waiting ? sky('Say “Skyberga” and what you want.') : undefined)
+        }
+        onSend={(text) => {
+          setQuickNotice(undefined)
+          if (!host.sendText) return host.request({ type: 'send', text })
+
+          void host.sendText(text).then((result) => {
+            if (result) setQuickNotice(noticeText(result))
+          })
+        }}
+        onClose={() => host.request({ type: 'close' })}
+        onReleaseFocus={() => host.request({ type: 'releaseFocus' })}
+        onOpenLiveSettings={() => host.request({ type: 'settings', part: 'live' })}
+        onOpenSettings={(part) => host.request({ type: 'settings', part })}
+      />
+    </ThemeProvider>
+  )
+}

@@ -1,0 +1,362 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint max-lines: ["error", 380] -- Reading, choosing and writing share the same freshness rules. */
+import { isActionIntent } from '../../../../../../packages/skyberga/src/v1.3.ts'
+import type { ActionIntent, SkybergaGrant } from '../../../../../../packages/skyberga/src/v1.3.ts'
+import type { ChildProcess } from 'node:child_process'
+import type { createAxResolver, AxSnapshot, AxTarget } from './ax-resolver.ts'
+import type { ControlIdentity } from './control-identity.ts'
+import { describeAction } from './action-description.ts'
+import { confirmReason } from './confirm-policy.ts'
+import type { TextEffect } from './action-description.ts'
+import { redactAxLabel } from './decision-client.ts'
+import type { createStageTelemetry } from './decision-client.ts'
+import type { Observation, DriverResult, SessionDependencies } from './session-controller.ts'
+import type { createBrowserSupervisor } from './browser-supervisor.ts'
+import type { VisualConfirmation } from './overlay-host.ts'
+
+import { AX_GEOMETRY_TTL_MS, isFreshGeometry } from './geometry.ts'
+import { watchFor, windowTrace } from './step-evidence.ts'
+
+/** What is left for the executor to start and write. With less, the control is read again. */
+const MIN_WRITE_MS = 150
+const MAX_REREADS = 2
+
+type Mutation = Exclude<ActionIntent, { action: 'show' | 'get_browser_state' }>
+type DriverCall = {
+  tool:
+    | 'click'
+    | 'type_text'
+    | 'scroll'
+    | 'get_browser_state'
+    | 'browser_click'
+    | 'browser_type'
+    | 'browser_navigate'
+  args: Record<string, unknown>
+}
+
+export function atomicDriverCall(
+  intent: Exclude<ActionIntent, { action: 'show' }>,
+  token: string,
+  browserRef?: string,
+): DriverCall | null {
+  const session = intent.grant.sessionId
+
+  if (intent.browser) {
+    const { tab_id, target_id } = intent.browser
+    const base = { session, tab_id, target_id }
+
+    switch (intent.action) {
+      case 'get_browser_state':
+        return {
+          tool: intent.action,
+          args: { ...base, include_screenshot: false, snapshot_format: 'semantic_v2' },
+        }
+      case 'browser_navigate':
+        return { tool: intent.action, args: { ...base, url: intent.args.url } }
+      case 'browser_click':
+        return browserRef
+          ? { tool: intent.action, args: { ...base, ref: browserRef, input_route: 'dom_event' } }
+          : null
+      case 'browser_type':
+        return browserRef
+          ? { tool: intent.action, args: { ...base, ref: browserRef, text: intent.args.text } }
+          : null
+    }
+  } else {
+    if (!token.startsWith(intent.target.snapshotId + ':')) return null
+    const base = {
+      session,
+      pid: intent.target.appPid,
+      window_id: intent.target.windowId,
+      element_token: token,
+    }
+
+    switch (intent.action) {
+      case 'click':
+        return { tool: intent.action, args: { ...base, button: intent.args.button } }
+      case 'type_text':
+        return { tool: intent.action, args: { ...base, text: intent.args.text, literal: true } }
+      case 'scroll':
+        return {
+          tool: intent.action,
+          args: { ...base, direction: intent.args.direction, amount: intent.args.amount },
+        }
+    }
+  }
+
+  return null
+}
+
+type Prepared = {
+  child: Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill' | 'once'>
+  /** One supported atomic driver call, with the fresh token or exact native browser binding. */
+  eventTag?: number
+  write: (stillAllowed: () => boolean) => Promise<unknown>
+  verify: (receipt: unknown, signal: AbortSignal) => Promise<DriverResult>
+  discard: () => void
+}
+type Options = {
+  current: (grant: SkybergaGrant) => boolean
+  admit: SessionDependencies['actionGate']
+  /** get_window_state from the direct cua-driver, with no pixels or AXValue requested. */
+  snapshot: (intent: ActionIntent, signal: AbortSignal) => Promise<AxSnapshot | null>
+  /** The window in front, never one of ours. Tells a step that opened another window. */
+  front?: () => { windowId: number } | null
+  resolver: ReturnType<typeof createAxResolver>
+  browser: ReturnType<typeof createBrowserSupervisor>
+  /** Prepare locally. It cannot write the driver call before the supervisor and ticket permit it. */
+  prepare: (
+    intent: Exclude<ActionIntent, { action: 'show' }>,
+    call: DriverCall,
+    signal: AbortSignal,
+    geometryExpiresAt: number,
+    controlIdentity: ControlIdentity | undefined,
+  ) => Promise<Prepared | null>
+  /** DOM refs stay inside the supervised executor and are resolved at dispatch. */
+  prepareBrowserAction?: (
+    intent: Extract<ActionIntent, { browser: object }>,
+    signal: AbortSignal,
+    geometryExpiresAt: number,
+    controlIdentity: ControlIdentity | undefined,
+  ) => Prepared | null
+  /** Draws the pre-click mark. Null when the target could not be marked. */
+  highlight: (
+    intent: Mutation,
+    signal: AbortSignal,
+    geometryExpiresAt: number,
+  ) => Promise<VisualConfirmation | null>
+  monotonicNow?: () => number
+  /** Only the effect of typing can be described. The formatter never sees the text. */
+  describeSensitiveAction?: (effect: TextEffect) => string | undefined
+  telemetry?: ReturnType<typeof createStageTelemetry>
+}
+
+/** Ports for Wave B's controller and watchdog. The controller owns the only ticket and writes once. */
+export function createActionRunner(options: Options) {
+  const handles = new WeakMap<ActionIntent, AxTarget>()
+  /** The window as it was read to choose the control, to compare with after the step. */
+  const traces = new WeakMap<ActionIntent, string>()
+  const now = options.monotonicNow ?? (() => performance.now())
+  // The controller clones the accepted intent before issuing the ticket.
+  const pending = new WeakMap<AbortSignal, { id: string; target: AxTarget }>()
+  const key = (intent: ActionIntent) =>
+    JSON.stringify([intent.grant.sessionId, intent.grant.generation, intent.requestId])
+  const ready = (intent: ActionIntent, signal: AbortSignal) =>
+    !signal.aborted &&
+    options.current(intent.grant) &&
+    options.admit(intent).kind === 'allowed' &&
+    (!intent.browser || options.browser.beforeWrite(intent))
+
+  async function snapshot(intent: ActionIntent, signal: AbortSignal) {
+    if (!ready(intent, signal)) return null
+    const start = performance.now()
+    const value = await options.snapshot(intent, signal)
+
+    options.telemetry?.record('axMs', performance.now() - start)
+
+    return ready(intent, signal) &&
+      value?.pid === intent.target.appPid &&
+      value.window_id === intent.target.windowId &&
+      isFreshGeometry(value.observedAt + AX_GEOMETRY_TTL_MS, now())
+      ? value
+      : null
+  }
+  const observation = (
+    intent: ActionIntent,
+    ax: AxTarget,
+    state: AxSnapshot,
+  ): Observation | null => {
+    const updated = { ...intent, target: ax.target }
+
+    if (!isActionIntent(updated) || !isFreshGeometry(ax.geometryExpiresAt, now())) return null
+    handles.set(updated, ax)
+    traces.set(updated, windowTrace(state))
+    const description = describeAction(updated, options.describeSensitiveAction)
+    const redactedSummary = description ? redactAxLabel(description) || undefined : undefined
+
+    return {
+      intent: updated,
+      identity: ax.identity,
+      elementToken: ax.token,
+      redactedSummary,
+      geometryExpiresAt: ax.geometryExpiresAt,
+      lock: ax.lock ?? confirmReason({ url: updated.browser?.url }),
+    }
+  }
+
+  return {
+    async resolve(
+      intent: ActionIntent,
+      signal: AbortSignal,
+    ): ReturnType<NonNullable<SessionDependencies['resolve']>> {
+      const state = await snapshot(intent, signal)
+
+      if (!state) return null
+      const answer = await options.resolver.resolve(
+        state,
+        {
+          grant: intent.grant,
+          requestId: intent.requestId,
+          action: intent.action,
+          floor:
+            intent.action === 'show' || intent.action === 'get_browser_state'
+              ? 'allow'
+              : 'approval',
+          role: intent.target.semantic.role,
+          label: intent.target.semantic.redactedLabel,
+        },
+        signal,
+      )
+
+      if (!('target' in answer)) return answer
+      if (
+        !ready(intent, signal) ||
+        (answer.risk === 'approval' &&
+          (intent.action === 'show' || intent.action === 'get_browser_state'))
+      )
+        return null
+      if (intent.action !== 'show' && intent.action !== 'get_browser_state') {
+        pending.set(signal, { id: key(intent), target: answer.target })
+      }
+
+      let found = answer.target
+      let latest = state
+
+      // Choosing between similar controls can outlast the read it was based on.
+      let reads = 0
+
+      while (found.geometryExpiresAt - now() < MIN_WRITE_MS) {
+        const again = reads++ < MAX_REREADS ? await snapshot(intent, signal) : null
+        const same = again && options.resolver.reobserve(again, found)
+
+        if (!same || !ready(intent, signal)) return null
+        found = same
+        latest = again
+      }
+      if (pending.has(signal)) pending.set(signal, { id: key(intent), target: found })
+
+      return observation(intent, found, latest)
+    },
+    async observe(intent: ActionIntent, signal: AbortSignal): Promise<Observation | null> {
+      const initial = pending.get(signal)
+
+      pending.delete(signal)
+      if (!initial || initial.id !== key(intent)) return null
+      const state = await snapshot(intent, signal)
+      const fresh = state && options.resolver.reobserve(state, initial.target)
+
+      return fresh && ready(intent, signal) ? observation(intent, fresh, state) : null
+    },
+    /**
+     * After a click or a scroll the executor could not confirm: what changed in the window, or
+     * null when nothing was seen to change. Typing is confirmed only by the field itself.
+     */
+    async confirm(
+      { intent }: Observation,
+      signal: AbortSignal,
+    ): Promise<'content_changed' | 'window_changed' | null> {
+      const before = traces.get(intent)
+
+      if (!before || intent.browser || (intent.action !== 'click' && intent.action !== 'scroll'))
+        return null
+
+      return watchFor(async () => {
+        const front = intent.grant.mode === 'act' ? options.front?.() : null
+
+        if (front && front.windowId !== intent.target.windowId) return 'window_changed' as const
+        const state = await snapshot(intent, signal).catch(() => null)
+
+        return state && windowTrace(state) !== before ? ('content_changed' as const) : null
+      }, signal)
+    },
+    async prepareDispatch(observed: Observation, signal: AbortSignal) {
+      const { intent, elementToken, geometryExpiresAt } = observed
+      const fresh = () => isFreshGeometry(geometryExpiresAt, now())
+
+      if (intent.action === 'show' || !elementToken || !ready(intent, signal) || !fresh())
+        return null
+      // The mark runs alongside the click. Only a mark that could not be drawn stops it.
+      let marked = true
+      let visual: VisualConfirmation | null = null
+      const ax = handles.get(intent)
+
+      if (intent.action !== 'get_browser_state') {
+        if (ax?.token !== elementToken) return null
+        void options.highlight(intent, signal, geometryExpiresAt).then(
+          (receipt) => {
+            visual = receipt
+            marked = receipt !== null
+          },
+          () => {
+            marked = false
+          },
+        )
+        await new Promise((resolve) => setImmediate(resolve))
+        if (!marked || !ready(intent, signal) || !fresh()) return null
+      }
+      let prepared: Prepared | null
+
+      if (intent.browser) {
+        if (!options.prepareBrowserAction) return null
+        prepared = options.prepareBrowserAction(
+          intent,
+          signal,
+          geometryExpiresAt,
+          ax?.controlIdentity,
+        )
+      } else {
+        const call = atomicDriverCall(intent, elementToken)
+
+        if (!call) return null
+        prepared = await options.prepare(
+          intent,
+          call,
+          signal,
+          geometryExpiresAt,
+          ax?.controlIdentity,
+        )
+      }
+      const verifiedIntent =
+        intent.action === 'browser_navigate'
+          ? { ...intent, browser: { ...intent.browser, url: intent.args.url } }
+          : intent
+
+      if (!prepared) return null
+      const canWrite = () => fresh() && marked && (!visual || visual())
+
+      if (!canWrite()) {
+        prepared.discard()
+
+        return null
+      }
+      let sent = false
+
+      return {
+        child: prepared.child,
+        eventTag: prepared.eventTag,
+        discard: prepared.discard,
+        canWrite,
+        async send(): Promise<DriverResult> {
+          // A final local binding check is also done by the controller before consuming the ticket.
+          if (sent || !ready(intent, signal) || !canWrite()) return 'not_dispatched'
+          sent = true
+          const start = performance.now()
+
+          try {
+            const receipt = await prepared.write(() => ready(intent, signal) && canWrite())
+
+            if (!ready(intent, signal) && !ready(verifiedIntent, signal)) return 'unknown'
+            const verified = await prepared.verify(receipt, signal)
+
+            return ready(verifiedIntent, signal) ? verified : 'unknown'
+          } catch {
+            return 'unknown'
+          } finally {
+            options.telemetry?.record('executionMs', performance.now() - start)
+          }
+        },
+      }
+    },
+  }
+}

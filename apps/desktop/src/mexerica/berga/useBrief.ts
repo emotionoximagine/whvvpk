@@ -1,0 +1,92 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+
+import { toast } from '../../components/ui/toast'
+import { t } from '../../i18n'
+import { queryClient } from '../../lib/query/client'
+
+import { computerZone, ruleEffect, ruleSubject } from './brief-model'
+import { BergaError } from './client'
+import {
+  answerBrief,
+  dismissBrief,
+  openedBrief,
+  saveBriefPreferences,
+  undoBriefRule,
+} from './client-brief'
+import { bergaKeys, briefQuery } from './queries'
+
+import type { BriefChange, BriefScope } from './brief-model'
+import type { Brief } from './contract'
+
+/** The person's notices and their writes; the first read sends this computer's time zone once. */
+export function useBrief({ teamId, userId }: BriefScope, syncZone = false) {
+  const brief = useQuery(briefQuery(teamId, userId), queryClient)
+  const key = bergaKeys.brief(teamId, userId)
+  // Only the summary speaks of kept notices, and only a server that learns takes the list.
+  const told = (id: string) =>
+    id.startsWith('digest.') && brief.data?.learned
+      ? brief.data.later.map((item) => item.id)
+      : undefined
+  const write = useMutation(
+    {
+      mutationFn: (change: BriefChange) => {
+        if (change.kind === 'dismiss') return dismissBrief(teamId, change.id, told(change.id))
+        if (change.kind === 'opened') return openedBrief(teamId, change.id, told(change.id))
+        if (change.kind === 'answer') return answerBrief(teamId, change.id, change.answer)
+        if (change.kind === 'undoRule') return undoBriefRule(teamId, change.id)
+
+        return saveBriefPreferences(teamId, change.prefs)
+      },
+      onSuccess: (next: Brief) => {
+        queryClient.setQueryData(key, next)
+        const rule = next.learned?.find(({ id }) => id === next.ruleCreated)
+
+        if (rule)
+          toast.success(
+            t('Berga learned from your answers'),
+            `${ruleSubject(rule)}: ${ruleEffect(rule)}`,
+            {
+              action: {
+                label: t('Undo'),
+                onClick: () => write.mutate({ kind: 'undoRule', id: rule.id }),
+              },
+            },
+          )
+      },
+      onError: (error, change) => {
+        // The notice or the rule already left, here or on another device: show what is there now.
+        if (
+          (change.kind === 'answer' || change.kind === 'undoRule') &&
+          error instanceof BergaError &&
+          error.status === 404
+        ) {
+          void queryClient.invalidateQueries({ queryKey: key })
+
+          return
+        }
+        if (error instanceof BergaError && error.code === 'berga_rules_full') {
+          toast.info(t('You reached the limit of rules. Undo one in What Berga learned.'))
+
+          return
+        }
+        if (change.kind !== 'opened') toast.apiError(t('Could not save'), error)
+      },
+    },
+    queryClient,
+  )
+  const zoneSent = useRef(false)
+  const { mutate } = write
+
+  useEffect(() => {
+    const data = brief.data
+    const zone = computerZone()
+
+    if (!syncZone || !data || data.preferencesSaved || zoneSent.current || !zone) return
+    zoneSent.current = true
+    if (zone !== data.preferences.timeZone) mutate({ kind: 'prefs', prefs: { timeZone: zone } })
+  }, [brief.data, mutate, syncZone])
+
+  return { brief, write }
+}

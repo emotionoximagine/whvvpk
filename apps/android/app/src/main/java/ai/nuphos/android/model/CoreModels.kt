@@ -1,0 +1,111 @@
+package ai.nuphos.android.model
+
+import ai.nuphos.android.mexerica.removed.RemovedPerson
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class NuphosUser(
+    val id: String,
+    val email: String = "",
+    val name: String = "",
+    val username: String = "",
+    val avatarURL: String = "",
+    /** The account's saved language (MEP-402); older backends omit it. */
+    val language: String = "",
+    /** A removed person (MEP-1272): the app's label and a neutral face. */
+    val removed: Boolean = false,
+) {
+    val displayName: String
+        get() = if (removed) RemovedPerson.label else name.ifEmpty { username.ifEmpty { email } }
+
+    val avatar: String?
+        get() = avatarURL.takeIf { it.isNotEmpty() && !removed }
+
+    val initials: String
+        get() {
+            val parts = displayName.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val first = parts.firstOrNull() ?: return "?"
+            return if (parts.size == 1) {
+                first.take(2).uppercase()
+            } else {
+                (first.take(1) + parts.last().take(1)).uppercase()
+            }
+        }
+
+    companion object {
+        val preview = NuphosUser(
+            id = "507f1f77bcf86cd799439011",
+            email = "bruce@example.com",
+            name = "Bruce Wayne",
+            username = "bruce",
+            avatarURL = "",
+        )
+    }
+}
+
+@Serializable
+data class Team(
+    val id: String,
+    val name: String = "",
+    val avatarUrl: String? = null,
+    val isOwner: Boolean? = null,
+    val role: String? = null,
+    val ownerID: String? = null,
+) {
+    val isAdministrator: Boolean
+        get() = role == "ADMINISTRATOR" || isOwner == true
+
+    companion object {
+        val preview = Team(id = "64b5f1c2e4b0a1d2c3e4f5a6", name = "Zeabur", isOwner = true)
+    }
+}
+
+@Serializable
+data class TeamsEnvelope(val teams: List<Team> = emptyList())
+
+@Serializable
+data class TeamMember(
+    val id: String,
+    val name: String = "",
+    val email: String = "",
+    val username: String = "",
+    val avatarURL: String? = null,
+    val role: String? = null,
+    val removedAt: String? = null,
+) {
+    val displayName: String
+        get() = name.ifEmpty { username.ifEmpty { email } }
+
+    val isRemoved: Boolean get() = !removedAt.isNullOrEmpty()
+
+    fun asUser(): NuphosUser = NuphosUser(
+        id = id,
+        email = email,
+        name = name,
+        username = username,
+        avatarURL = avatarURL.orEmpty(),
+    )
+}
+
+@Serializable
+data class TeamMembersEnvelope(val members: List<TeamMember> = emptyList())
+
+enum class HomePage(val title: String, val route: String) {
+    Chats("Bots", "chats"),
+    Agent("Jobs", "agent"),
+    Inbox("Inbox", "inbox"),
+    Areas("Areas", "areas");
+
+    companion object {
+        fun fromRoute(raw: String?): HomePage = entries.firstOrNull { it.route == raw } ?: Agent
+        fun unavailableRoute(raw: String?): Boolean = raw != null && entries.none { it.route == raw }
+        val launch = Chats
+    }
+}
+
+enum class ConversationScope(val raw: String) {
+    Mine("mine"),
+    Team("team"),
+    /** Chats other people brought this viewer into. */
+    Shared("shared"),
+}

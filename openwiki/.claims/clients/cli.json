@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:14037627a618e397c5c6f40817b9e8b3933707cd686e9334ebe51a695e488368",
+  "claims": [
+    {
+      "id": "claim_188855954f38460bacb50f2b60dbc1af",
+      "statement": "The CLI talks to the same API as the desktop and iOS apps, POST /agent/chat and its event stream, keeping responses as untyped JSON.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        },
+        {
+          "resource": "repo://apps/cli/src/api.rs#L2-L4",
+          "version": "repo-lines-v1:sha256:2795c6d4051780ebd5b2ff3f0bb6d84900d89ab6fbba60ad0c713c85a3e75357:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODNmMTczY2VjNzU2YWY3NzdiYjQyZjVlMDg4MTEzNTU3YzJhZGUwYTRmMzI5N2EyODZkY2IxYjBiNWNmM2UxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTRiNDJmOWUzMTkzOWMyYThhNTQzNWI5MGRmNGFhZDAyYjBkYTlhY2Y4ZWQ5YzQ4NGViNjViNjQ0Nzc3ZTAyNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjEsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWFkYjM3NWE5ZjQxMWNkZDFhOGZmZTIxOWVhNzZiZDhkZWQ5OTVjYjYxOWI1NzZiOTExNzI5ZmFlODAyNDM1YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI0OGRjNTkyYTU3MTMzODc3ZGYxNGJhMTI4Njg2YWM1MTdkNTdkODdmN2M4YTYxMTJhN2JhMmNmOWIzOTZhZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_851b7388443a429ba26add9aabe7fa2c",
+      "statement": "The user-local build also supports the old command name; automatic updates are off.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_6097937fc85945d0af111724e130cc42",
+      "statement": "Every TUI action is also a scriptable command with --json; exec exits 0, 1 on error, or 2 when an approval was denied, and in Auto Mode commands needing approval are denied unless --approve is given.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_2c873e2472904d3c99e482ef158dbe5d",
+      "statement": "The CLI's sign-in is ~/.config/mexerica/cli.yaml beside Desktop's desktop.yaml, each signing in and out on its own, with the token kept in the OS keychain where available.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/src/config.rs",
+          "version": "repo-file-v1:sha256:f319cb6c6082dea3198330125f75a4bd41ad0e9a7272a5973a666b25a733dc29"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f337b852f9248dca6b528938a1dbb2e",
+      "statement": "Running a local agent requires staging its runtime and providing Node.js.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_bbc23b621d5b49b4916f4d1e80b33890",
+      "statement": "A server joins with a one-time token and keeps its own device credential; revoking it disconnects the machine and mexerica agent exits with status 78.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_eae3d1cd94584515a7f61e3901264d52",
+      "statement": "The CLI installs mexerica-agent on Linux and computer.mexerica.agent on macOS.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_7dc6ca3011e5b2903688e51e56db2ffd",
+      "statement": "The CLI creates an agent token for a named Bot and accepts it on standard input at sign-in.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        },
+        {
+          "resource": "repo://apps/cli/src/main.rs",
+          "version": "repo-file-v1:sha256:42a5af57b3ddccc7fb9335938615103c8cb98018154990fd73f38776afcd545e"
+        }
+      ]
+    },
+    {
+      "id": "claim_0fc47ad75e180dcd48a155b5fcdf6f81",
+      "statement": "The optional Linux host requires an unlocked Secret Service and separate Vault enrollment. CLI installation display does not grant Bot binding.",
+      "evidence": [
+        {
+          "resource": "repo://docs/mexerica/engine-vps.md",
+          "version": "repo-file-v1:sha256:5714c1fdcff3cbccaa222b9188a6b63010edef0efa347e7df11dfec2c56956cc"
+        },
+        {
+          "resource": "repo://apps/cli/src/mexerica/engine.rs",
+          "version": "repo-file-v1:sha256:0fe09f3ee1bfc9dc58a1f580a00a77da32848d2efa5045b0588277acd646941e"
+        },
+        {
+          "resource": "repo://apps/cli/src/mexerica/vps_tests.rs",
+          "version": "repo-file-v1:sha256:0fb77c03814e8c3a86548bfbc30774538ad13cfff8d23490d293fa1edfd9bc9f"
+        }
+      ]
+    },
+    {
+      "id": "claim_6dc874baec2734ccbaf5377670082040",
+      "statement": "The CLI supports local confirmation of an enrolled device and derives its own fingerprint from local key material.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/src/mexerica/vault_trust.rs",
+          "version": "repo-file-v1:sha256:30b718de842b4440d17ce1142cf77b193a91baf0f319cb188f011fb7814427f7"
+        },
+        {
+          "resource": "repo://apps/cli/src/vault.rs",
+          "version": "repo-file-v1:sha256:43de023236289a818a9cd4aa4f7c99fead9fe36ca4d53b0272a0585d1fa6eabe"
+        },
+        {
+          "resource": "repo://apps/cli/src/main.rs",
+          "version": "repo-file-v1:sha256:42a5af57b3ddccc7fb9335938615103c8cb98018154990fd73f38776afcd545e"
+        }
+      ]
+    },
+    {
+      "id": "claim_d9ea91f4d0e4b9611bb6333bc8ffdd62",
+      "statement": "The CLI keeps previously wrapped Vault items readable after upgrading its cryptographic dependencies.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/src/vault.rs",
+          "version": "repo-file-v1:sha256:43de023236289a818a9cd4aa4f7c99fead9fe36ca4d53b0272a0585d1fa6eabe"
+        }
+      ]
+    },
+    {
+      "id": "claim_2c07e947c920d10fc6aff4d39ad18836",
+      "statement": "The CLI supports optional device proof and distinguishes the session outcome of a Vault removal.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/src/mexerica/vault_approval.rs",
+          "version": "repo-file-v1:sha256:2d931f3d8a77335bb4db6ee7712f3ad4c5ef7bf7d187b8fe874cf8ef4b1274bd"
+        }
+      ]
+    },
+    {
+      "id": "claim_5797aa533a624bc2b06643fb8b7407b2",
+      "statement": "Vault restart defaults to password verification and also supports browser sign-in. The new Vault is empty.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/src/mexerica/vault_restart.rs",
+          "version": "repo-file-v1:sha256:05b620915a72515bec2c64dfd370776d07fb266be93d28e3ea5d942997b5c05d"
+        },
+        {
+          "resource": "repo://apps/cli/src/main.rs#L288-L299",
+          "version": "repo-lines-v1:sha256:3710b93540c1190f5508d9f821976afbb50db8c42528a1a829bb8abe6e1264a8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0ZWE3MTEzYmUzYWFkNTNlODM2ZTBhNThlZTFkMTA3YzNiNzQ4YWRiZjA4ZDNiNDFmZDM0NTIxZGNmNmUxNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMGNkYjk3MmE3YmZiN2VkMjQ2ZjlmZjY3MjM4NWU1NWY0OTY4ZmMxMTA0M2RjNWI2ODRkNTFkZmEzMWRiY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyN2QwYjIyNTIyZmM2MWMwNWZkY2UxZTIyZWRmNDgxOTljNzM0ZTMyZWU4YmQ5NzUzYWQ1N2EyYmVmZDU5ZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYxNGU4MTAyYzNkOWMwZjczMDIyMWQ0Mzg2M2YzMmI0MTIwZmY4ZWZkZGE5OTVhMzI5ZTBjYjIyNWY0YzY3ZmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6e29e77c72b0eec3121febc4a879b4bb",
+      "statement": "The CLI talks to the same API as the desktop and iOS apps, POST /agent/chat and its event stream, keeping responses as untyped JSON.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        },
+        {
+          "resource": "repo://apps/cli/src/api.rs#L2-L4",
+          "version": "repo-lines-v1:sha256:2795c6d4051780ebd5b2ff3f0bb6d84900d89ab6fbba60ad0c713c85a3e75357:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODNmMTczY2VjNzU2YWY3NzdiYjQyZjVlMDg4MTEzNTU3YzJhZGUwYTRmMzI5N2EyODZkY2IxYjBiNWNmM2UxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTRiNDJmOWUzMTkzOWMyYThhNTQzNWI5MGRmNGFhZDAyYjBkYTlhY2Y4ZWQ5YzQ4NGViNjViNjQ0Nzc3ZTAyNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjEsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWFkYjM3NWE5ZjQxMWNkZDFhOGZmZTIxOWVhNzZiZDhkZWQ5OTVjYjYxOWI1NzZiOTExNzI5ZmFlODAyNDM1YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI0OGRjNTkyYTU3MTMzODc3ZGYxNGJhMTI4Njg2YWM1MTdkNTdkODdmN2M4YTYxMTJhN2JhMmNmOWIzOTZhZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_09ef10525380bd40c9da55dac9449995",
+      "statement": "The user-local build also supports the old command name; automatic updates are off.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_f7ee894c22efe6b0d94cf2cbfa2419fa",
+      "statement": "Every TUI action is also a scriptable command with --json; exec exits 0, 1 on error, or 2 when an approval was denied, and in Auto Mode commands needing approval are denied unless --approve is given.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_210c76a51e9b3aa9cdd5b78b61761737",
+      "statement": "Running a local agent requires staging its runtime and providing Node.js.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_4eeb33f03d8ec48047f2d6d688af75f4",
+      "statement": "A server joins with a one-time token and keeps its own device credential; revoking it disconnects the machine and mexerica agent exits with status 78.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_c70f2ccc2c686b764696bcc0075e5135",
+      "statement": "The CLI installs mexerica-agent on Linux and computer.mexerica.agent on macOS.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/README.md",
+          "version": "repo-file-v1:sha256:faa4847edd75f007608bcf8196e6b3965ddd5bdd6dcc7bf09b8b8af4d276bad3"
+        }
+      ]
+    },
+    {
+      "id": "claim_f89aff641c08ec3bb4a73b8e5a4409ca",
+      "statement": "The CLI's sign-in is ~/.config/mexerica/cli.yaml beside Desktop's desktop.yaml, each signing in and out on its own, with the token kept in the OS keychain where available.",
+      "evidence": [
+        {
+          "resource": "repo://apps/cli/src/config.rs",
+          "version": "repo-file-v1:sha256:f319cb6c6082dea3198330125f75a4bd41ad0e9a7272a5973a666b25a733dc29"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

@@ -1,0 +1,462 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5d3aed00b6bd7f3158e8461329dcd9674d1bceaa426134485a27e5bfbc00a587",
+  "claims": [
+    {
+      "id": "claim_ec4f04aa148b440691dce37b23b0fb82",
+      "statement": "The Android app has application id computer.mexerica.android, min SDK 33, target SDK 36, compile SDK 37, and a default API_BASE_URL of https://api.mexerica.app that debug builds can override.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/build.gradle.kts",
+          "version": "repo-file-v1:sha256:52e33b3b015355b50d383553b09db79a07b3689c6052ab9df81fec487c77e793"
+        }
+      ]
+    },
+    {
+      "id": "claim_86012f90340f49bbaba23f2acfd7b249",
+      "statement": "BackendOrigin accepts only an HTTPS origin without path, user info, query or fragment, and pins each session token by SHA-256 fingerprint to its issuing server, refusing to bind it to another origin.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/data/BackendOrigin.kt",
+          "version": "repo-file-v1:sha256:424c4528bc4fa63876de54d906c45b65b182bf8a3b53ef9515e2e86df66a28ec"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a13ae483def438daa70f144abaa7b08",
+      "statement": "The welcome screen's Server settings accepts a self-hosted backend's HTTPS origin; changing servers requires signing out, and cloud FCM push is disabled for self-hosted sessions while local notifications remain.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/README.md",
+          "version": "repo-file-v1:sha256:1ff0496c84db0ee448b8451ff0d8d2734c741e4ffa8d1a4d6f2dc3a8fe4e5b50"
+        }
+      ]
+    },
+    {
+      "id": "claim_74b3e1aeb81d44efb396519d6544b920",
+      "statement": "Password sign-in uses /auth/password/sign-in with 12–128 character passwords that are never saved; only the validated session token is stored.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/README.md#L9-L16",
+          "version": "repo-lines-v1:sha256:92737329f5f3aeb3a378318373d78c431d7cfa3ee02394e98131cd0fc6be24a7:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjc3Y2U1OTNkOTQ2ZGMxMTUxMDg1MDQ0YTVlODg4MTA4YmM3Y2Q5MjViZWM3MGZiNWJhNTkyMmJjNzliN2M4YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODViYzhmNDY1YzhhMjFiY2Y0Y2VjYjYxMDkyZWU3YThhNzlhMDg1YTg5MGUzZjI4ZjQ4ZTBlYWIzZjAzYzcyMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjgyZjZjNGRhZjczNDhlYTI4MGRhNWJlZGNiYmVmNTBhNGYxZTdjOTRiMTBhZWJmY2M4OGMzYWM2MWZlN2M2YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmIxMzQ4NmM1NGMwZjdiMGVjOGMxNzdjOWY0NzdhNmE3Y2YyYzJmZDBmNzU0MmViYmFjNmEzNzMwZGRjNDc2ZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_724b72775f3649628057ebdb8889cb5e",
+      "statement": "Localized resources include Brazilian Portuguese and French.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/mexerica/res/values-pt-rBR/mexerica_vault_card_strings.xml",
+          "version": "repo-file-v1:sha256:d7fa2527fc1962979b01b5c1527481a27fcec47f89f0363f7f1e7b76947b9600"
+        },
+        {
+          "resource": "repo://apps/android/mexerica/res/values-fr/mexerica_vault_card_strings.xml",
+          "version": "repo-file-v1:sha256:876b96a5f31bba7b6b60ecda1ea35a73f850822db1fb878a57936255d79cd3e2"
+        }
+      ]
+    },
+    {
+      "id": "claim_f57ee1dc0aa548688cfbf103015da3fe",
+      "statement": "Conversation App Links of the form https://web.mexerica.app/teams/{teamId}/agent/{conversationId} only select a destination after access checks and never send messages or approve permissions.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/README.md",
+          "version": "repo-file-v1:sha256:1ff0496c84db0ee448b8451ff0d8d2734c741e4ffa8d1a4d6f2dc3a8fe4e5b50"
+        }
+      ]
+    },
+    {
+      "id": "claim_9039ccfb9e124d57a11ca3c5205e704e",
+      "statement": "Configured live tests run through scripts/e2e_runner.py against a dedicated account configured in an ignored local file, verify identity, membership and consent, and are opt-in rather than part of public PR CI.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/README.md#L232-L272",
+          "version": "repo-lines-v1:sha256:627fe632549aed1d2d79b0e0aa928975b90d193befda3814452d91d8f8eb8122:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4YmZmZDFkMWU1MGE3MjVhN2NjZGVhZGRjMDlhMDI1ZWUzZTM1ZWIxZGQ1MWQxZWJjY2IwMjhlZDYzYTZjZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYzFhMTIwNjE5NWY5ZTQ3ODkzZTBhMmM0NWZiNjdiOWI3MWIwMDUwYTM4YzQxNmYxNmZhNDY1ZmYxZDBhOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNjNWI4ZTcyNTI2NmUxOWQ3MjU1NWNjYmFkZDQ5N2NkMzQ0NWYzYTNlMmVlZTE4YjhmMjBkZjJjYjRkNmYxYmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU5MGU0M2FiZDA5NmY3ZWRkY2RkZjkzODgxNDgzZmQ1NzBkODJhYTU0NTZjNWQwMjJkNTI4MjExMTE4ZDhjNWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ca36db37cb4a4b69801fe77f6fb1ded6",
+      "statement": "Android release versioning is separate from Desktop.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/package.json",
+          "version": "repo-file-v1:sha256:e60045e0b465a673b9a06d5f5c97eae071495e4a028e24760827f9872869535b"
+        }
+      ]
+    },
+    {
+      "id": "claim_918af5b7d5607dac127bdc4f99b82d1a",
+      "statement": "TwoFactorSheet gates enrollment on optional server availability and a remembered refusal.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/data/AccountApi.kt",
+          "version": "repo-file-v1:sha256:2f0b2b2fd9f3a0f674f60b3fd09a227031b25bb2bc42ad84bf68e6a4a8e1e0fd"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/profile/TwoFactorSheet.kt",
+          "version": "repo-file-v1:sha256:044e0ea77efbe20c88620192f07f1c6529f7196ff045535817fb35bc54e544bc"
+        }
+      ]
+    },
+    {
+      "id": "claim_a4c2a01c652abb53b83b235e92c10fb9",
+      "statement": "Android validates and encrypts typed Vault entries, preserves revisions and requires document capability for file support.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/vaultentries/EntryClient.kt",
+          "version": "repo-file-v1:sha256:3096f619f6d2d1609c637e1f52092d064c79508f89d58927e1dd72e528b87055"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaultentries/EntryClientTest.kt",
+          "version": "repo-file-v1:sha256:69eb6b6d6b5a1631418bc24d7a5ee2a2623557825677f4cb173a27f0f9ad33f0"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5dd9938773bd91d22fd104fde76d17c",
+      "statement": "Android uses shared Desktop schema and encryption vectors.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaultentries/EntrySchemaTest.kt",
+          "version": "repo-file-v1:sha256:99e4321ae8d5f3aed159f862664ee8860929b12c8584fc8e96e7c999bd315083"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaultentries/EntrySealTest.kt",
+          "version": "repo-file-v1:sha256:283876e4b04060475b95793794df56b2ad47c6281aa656d4bdd8ae316eaf7e8a"
+        }
+      ]
+    },
+    {
+      "id": "claim_832f8396d0e4f1a62a9fd993f8965c1e",
+      "statement": "Android asks for confirmation before opening the document export picker; dismissing the warning does not launch the picker.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/vaultentries/VaultEntriesSection.kt#L188-L210",
+          "version": "repo-lines-v1:sha256:13e4670c041b289540e13dddedb1120134eec8e0ddc36ebcd5de7975941e5e0d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlNzk3MTEwZmUwMmJkMTY2YjYyMTQ3ZDM4MGVlNzMyMWNlNTBmMDhjMzY1ZmEzODg1MWJmZWFjMDNjYmRjYzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5MDlhNTNhNjE4ZDAyOGUxZDMwMDBjMGE3YWJjZWVjYmU1ZmIzN2Y0ZTUxMWVmZTQ2NjQzZmFkNmU2Njg3MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3YmY4NjZmYzA4OWFhMzIwZjA5ZGE2MWRmN2RkZGE0NzA5YzJlNjgxNmVhYzBlMWM3MDM5MzRkNTM3M2Q5YzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkOGQ5NzM5YWIxMWVlYWFjNjY4OTc1MjI4MDBmZGU2N2ZjNTRmZmVjNTdiOGNiZWM1MjFkMmUyYTM5ZjlkY2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0860ec030333d0891bb6b98e0d203fea",
+      "statement": "Android artifacts use the visualization policy, require tapped links and restrict child frames on WebViews supporting document-start scripts.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ArtifactDocument.kt",
+          "version": "repo-file-v1:sha256:e3b6f9a1dff772f6a477c44d59a7c626bbcdc7e481deacaf77504734b0d277f1"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ToolCardView.kt#L232-L264",
+          "version": "repo-lines-v1:sha256:96934589e36fa5c4a3a12f9129600dadf539eaeaa6e3a906b2d67dbbb82f2b19:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwYTQ3MTY3YjZlMWM5M2YzNWFlMWYwZTZjNmRjNTE5NWU4YTFmZDVjYzRjMGQyOTg2MDRlOGQxNzM5NzQ2ZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiYTc3ZTU4NDY2OTc3NTVkNWZiMWI0NTA2NTk4MWRkNjY4YWY3MDQ2NzQyNWI5OWIxZmJmMTExODcwY2ZiNmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1N2U5ODY1NGNkYzU4MTU5N2NkNjczMDdkNGNhOTEwNzdiYmFhMmIxZmY2YTljNTMxM2ZmMGMzNGNjODNhY2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3ZTBkMTMzYzBhNmQ1ZWZlOWExYjdmNTNjODU0NDhkYjFiMDY0NjYxM2Y1NTBmN2MzYmU4MDY3YmZhOGQyMjYifQ"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/ui/chat/ArtifactDocumentTest.kt",
+          "version": "repo-file-v1:sha256:79ba953f29486ec31979d70c8dee26b54ab87945f79e2da1dcd0763ccfe03158"
+        }
+      ]
+    },
+    {
+      "id": "claim_a016598eead9c402ba7b8c005e638b50",
+      "statement": "Android isolates artifact HTML in a sandboxed frame and disables scripts without document-start support. Visualization frames also restrict WebRTC and JavaScript URLs.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/ui/chat/ArtifactDocumentTest.kt",
+          "version": "repo-file-v1:sha256:79ba953f29486ec31979d70c8dee26b54ab87945f79e2da1dcd0763ccfe03158"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ToolCardView.kt#L232-L264",
+          "version": "repo-lines-v1:sha256:96934589e36fa5c4a3a12f9129600dadf539eaeaa6e3a906b2d67dbbb82f2b19:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwYTQ3MTY3YjZlMWM5M2YzNWFlMWYwZTZjNmRjNTE5NWU4YTFmZDVjYzRjMGQyOTg2MDRlOGQxNzM5NzQ2ZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiYTc3ZTU4NDY2OTc3NTVkNWZiMWI0NTA2NTk4MWRkNjY4YWY3MDQ2NzQyNWI5OWIxZmJmMTExODcwY2ZiNmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1N2U5ODY1NGNkYzU4MTU5N2NkNjczMDdkNGNhOTEwNzdiYmFhMmIxZmY2YTljNTMxM2ZmMGMzNGNjODNhY2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3ZTBkMTMzYzBhNmQ1ZWZlOWExYjdmNTNjODU0NDhkYjFiMDY0NjYxM2Y1NTBmN2MzYmU4MDY3YmZhOGQyMjYifQ"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/ui/chat/VisualizeTest.kt",
+          "version": "repo-file-v1:sha256:b42984ed2e2443d58180250b1d0c719b5de965b41b482124bc7b55337d906c8b"
+        }
+      ]
+    },
+    {
+      "id": "claim_afaded39cb076eebe7a1bd60eeefd991",
+      "statement": "Android displays Berga only for version 1, counts proposals and waiting tasks, and keeps a refused answer visible.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/berga/BergaRow.kt",
+          "version": "repo-file-v1:sha256:684e9e76fc42d94404c994e9857ffd53eaca9321142d46dd9d858f80650b02a9"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/berga/BergaTest.kt",
+          "version": "repo-file-v1:sha256:7a5ad94ab68243bb8259a0cc84cac33d7e2534f9f184ce00a8dd4552d3b090b8"
+        },
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/mexerica/berga/BergaRowDeviceTest.kt",
+          "version": "repo-file-v1:sha256:918ebb03897554b1710d6d37575c18b5fd344be6b743816061f798d12714d0b2"
+        }
+      ]
+    },
+    {
+      "id": "claim_627b2cf96b1fe96ad072fd89639ef09f",
+      "statement": "Android channel posts preserve Markdown around images and avoid duplicating standalone Bot file citations.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/TaskMarkdownChartParityDeviceTest.kt",
+          "version": "repo-file-v1:sha256:f825904feff69c4f687ad26f0d923b679132c0fe1177c944e65c9111218d2372"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/chats/ChannelTest.kt",
+          "version": "repo-file-v1:sha256:268682ed103268bbc8a83d1f3814af4861be10ffbe447daaad52287e634025dd"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/components/MarkdownText.kt",
+          "version": "repo-file-v1:sha256:584dfb12550749fb01d78beab58e05a96519ab68db1c3cd9480af54689afa2c0"
+        }
+      ]
+    },
+    {
+      "id": "claim_e8dcc208e502dab1555e1cee0f62f031",
+      "statement": "The account page opens the Vault. Android filters new recipients using local confirmation, including the chat card.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/mexerica/ProfileVaultDeviceTest.kt",
+          "version": "repo-file-v1:sha256:a0cfc2251f8ba12506352e5e5a88598f3d298cec5352cd7d88d0575dc13b01c9"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaultcard/VaultSecretModelTest.kt",
+          "version": "repo-file-v1:sha256:d5b6ad12bc502b9ecefa136aa3fcc65d65e162ab87449ccbfe65bde2e2f21128"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaulttrust/VaultTrustTest.kt",
+          "version": "repo-file-v1:sha256:57b855109464c8a685b441842759156f9521482d4599ae48105c0ca88d9161e4"
+        }
+      ]
+    },
+    {
+      "id": "claim_aa4d859b5f2a3ae2d30f25108e116ca1",
+      "statement": "Before a Gemini call, when the server announces the Bot choice in the version the app shows, Android asks once whether the call may reach the Bot; an older server, another version or a failed read places the call without asking.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/voice/GeminiBot.kt",
+          "version": "repo-file-v1:sha256:6992ca968ec90d065bcc63c3ea8423f8524dd1fd19503afcf7031b85c54a4890"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/LiveCallGeminiBotTest.kt",
+          "version": "repo-file-v1:sha256:37d00a88cc709c1413a4e281cff5f3a7e4e7a73108638f8a4801199c53cfaa1c"
+        }
+      ]
+    },
+    {
+      "id": "claim_84fe644ed197b007e502212e8efd8663",
+      "statement": "Android offers revision-bound pause controls on compatible servers. Paused work remains accessible with no decisions and resuming requires confirmation.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/berga/BergaRequestCard.kt",
+          "version": "repo-file-v1:sha256:57abd2a5831380faaefc41a1ea51247dc71ab13aaa9268a7473be0155dde6c59"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/berga/BergaTest.kt",
+          "version": "repo-file-v1:sha256:7a5ad94ab68243bb8259a0cc84cac33d7e2534f9f184ce00a8dd4552d3b090b8"
+        },
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/mexerica/berga/BergaRowDeviceTest.kt",
+          "version": "repo-file-v1:sha256:918ebb03897554b1710d6d37575c18b5fd344be6b743816061f798d12714d0b2"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f83fb6a0fef787ff50661ba9b1aba70",
+      "statement": "Android supports the optional approval proof and retries once on a qualifying refusal.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/vaultapproval/VaultApprover.kt",
+          "version": "repo-file-v1:sha256:bc672d9b9a2b190555c8717455ffc81574649e8d533fd42db832d578489c190d"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaultapproval/VaultApprovalTest.kt",
+          "version": "repo-file-v1:sha256:1983f867535b8f4d34f0586c93df65f29ed8c6401500330b84da95575ac85efd"
+        }
+      ]
+    },
+    {
+      "id": "claim_b8ef8b8e43d573c5fe04e8a513107c07",
+      "statement": "Android keeps pending restart state per account and server and reconciles only the matching device.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/vaultrestart/VaultRestartTest.kt",
+          "version": "repo-file-v1:sha256:dd016eb5dc1738d40059f1012a078791f2911205e2180cfc44bc467cfe524ac7"
+        }
+      ]
+    },
+    {
+      "id": "claim_ad8a0f1c07d1010794e0a05481d76849",
+      "statement": "Android distinguishes spoken and forwarded work. A suspended Full Access switch displays the saved choice, while messages use Auto Mode and only the owner can turn it off.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/voice/VoiceSwitch.kt",
+          "version": "repo-file-v1:sha256:9f167ce034fb7eda473846fb8ca2407f3af3b45b1b3ce0d907779154f1551448"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/VoiceMarkTest.kt",
+          "version": "repo-file-v1:sha256:6ab354fad12f52cf24925d224b59a4163af7475e8a3e49f32e6724baaf2c37f8"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/VoiceSuspendedSwitchTest.kt",
+          "version": "repo-file-v1:sha256:5b301e91e998dacb042a552adc40eb7584452b5ac78ec8e139087fb24a071f46"
+        }
+      ]
+    },
+    {
+      "id": "claim_1001233130d52df5de7c17fba3ea74c9",
+      "statement": "Android rechecks a suspended switch before applying a choice. An inconclusive read does not lift suspension; enabling requires permission at write time, and a failed save retains the confirmed state.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/mexerica/voice/VoiceSwitch.kt",
+          "version": "repo-file-v1:sha256:9f167ce034fb7eda473846fb8ca2407f3af3b45b1b3ce0d907779154f1551448"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/mexerica/VoiceSuspendedSwitchTest.kt",
+          "version": "repo-file-v1:sha256:5b301e91e998dacb042a552adc40eb7584452b5ac78ec8e139087fb24a071f46"
+        }
+      ]
+    },
+    {
+      "id": "claim_61827f6669956ab1a0059127f5b61a10",
+      "statement": "Android negotiates pushed RFB updates and answers fences while retaining polling when the host does not offer continuous updates.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/desktop/RfbProtocol.kt",
+          "version": "repo-file-v1:sha256:c39376dd5029fe97618513f2096f6e851adb72025adb70f1aee9f15dc8ab9d20"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/desktop/RfbProtocolTest.kt",
+          "version": "repo-file-v1:sha256:0504d0d7bc9a39128e7c8709a07276b22e459434b232d137c4b85e6523b9aa6d"
+        }
+      ]
+    },
+    {
+      "id": "claim_62a22bea450597c305cb4caef2664809",
+      "statement": "Android rechecks membership at most once every thirty seconds after unauthorized list reads.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/session/AgentStore.kt#L1227-L1237",
+          "version": "repo-lines-v1:sha256:885668cde24a3e5976fde5fde04aa3e7f9ad9c3c9180fb8521162c6d3a20b2ac:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiNDI1MjkxNGE1NGM3NDA0YWVlOGM5NjQ1OTdkNDlmODk5YjYxNmFhNmFjZWVlMTA2YWVlOGViYWQ5NzUxMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk5OWJkZWZlZWFjYTYzNDBlMDI5MGRjODZlODg5Yzg5ZDVlMTg5YWE1YmE0NGI1ODViM2I3MDczNGY0YTYyZDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3NjlmZmU2ZDdmMWNiNGEwYmE4MzFkODkxOTg2MjhiMTc4OTA0YmQxZmI5NjFjYWYyM2RjMTQ5N2M4M2JlMDIifQ"
+        },
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/RemovedTeamFixtureDeviceTest.kt",
+          "version": "repo-file-v1:sha256:466796255882d8327ded5cc15b9e076c42f7393bbf91f0a6d7f87dcd2e235557"
+        }
+      ]
+    },
+    {
+      "id": "claim_f1f6578f7a91179bb5ea707d0a2fdae3",
+      "statement": "Android retains base64 fallback, explains existing team roles and imports the first Bot with its chosen name.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/desktop/DesktopSession.kt",
+          "version": "repo-file-v1:sha256:351bbd9364eaf31e0325d049b8ec61a3aaca37c6747bdeca16832a55c774e9d3"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/model/TeamRoleCapabilities.kt",
+          "version": "repo-file-v1:sha256:52e727b4371b72f83ea3d983927ca2d843c5c4542a46b13a73c987d873cdd427"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/data/NubieOnboardingImport.kt",
+          "version": "repo-file-v1:sha256:eb2b45a16a3439d378698220be4d297dbe3edd44877463be979581760b2d3c6c"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/NubieOnboardingImportTest.kt",
+          "version": "repo-file-v1:sha256:e50dfd5ca01c52f103f26ccaaef4eb2839478d2c120c67191af57e6ac2ba019a"
+        }
+      ]
+    },
+    {
+      "id": "claim_7527a022905050b196a1cfee4eafd858",
+      "statement": "Android guards the full set and Desktop parity of team-role strings in both Portuguese resource directories.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/res/values-pt/strings_team_roles.xml",
+          "version": "repo-file-v1:sha256:051b20b76c85b5a1e8ada356185ca14fb69733577d2a417bd6d1ad96885aa7e8"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/res/values-pt-rBR/strings_team_roles.xml",
+          "version": "repo-file-v1:sha256:051b20b76c85b5a1e8ada356185ca14fb69733577d2a417bd6d1ad96885aa7e8"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/TeamRoleStringsParityTest.kt",
+          "version": "repo-file-v1:sha256:dff46dd9b02fedec0ba5308038671f7882b133fbaa35806fbfe4e803ba86ceaa"
+        }
+      ]
+    },
+    {
+      "id": "claim_4fc7a3ad176faf7ade8ad019cb5fa670",
+      "statement": "Android launches onto Bots without relying on a cached chat count and leaves the Tasks tab available.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/home/HomeScreen.kt",
+          "version": "repo-file-v1:sha256:84d6ef28cf2ae305d096ed3d522bb3d15179ad1204507cbf6463ff8624501738"
+        },
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/HomeNavigationFixtureDeviceTest.kt",
+          "version": "repo-file-v1:sha256:438be6822a78959e3a6da984b9b4b72e825beefd5da0bc4c7b2467cf99f047ce"
+        }
+      ]
+    },
+    {
+      "id": "claim_f3ba724ab71a5ec76d4ef4e9017493cc",
+      "statement": "Notification routing waits for consent and membership, and resolves the conversation before switching workspaces.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/notifications/LocalNotificationTarget.kt",
+          "version": "repo-file-v1:sha256:988b171193374169b34d6bca965fc0435251a37254eff858a5d132593b067b6f"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/home/HomeScreen.kt",
+          "version": "repo-file-v1:sha256:84d6ef28cf2ae305d096ed3d522bb3d15179ad1204507cbf6463ff8624501738"
+        },
+        {
+          "resource": "repo://apps/android/app/src/androidTest/java/ai/nuphos/android/ConversationLinksFixtureDeviceTest.kt",
+          "version": "repo-file-v1:sha256:ed9aacff3e2554658e4fc7700e85ccc04c25ea0cbbe183131693589e55f7ea36"
+        }
+      ]
+    },
+    {
+      "id": "claim_25829f3106d66a209077dce2bade0a57",
+      "statement": "Android inline and artifact previews drop static resource hints without replacing their existing CSP, sandbox and gesture checks.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/components/VisualizeBlock.kt",
+          "version": "repo-file-v1:sha256:da4110f73c7d8c567fb7b330fb01d849833f67e8990917cd7bb9bf35f648a5f8"
+        },
+        {
+          "resource": "repo://apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ArtifactDocument.kt",
+          "version": "repo-file-v1:sha256:e3b6f9a1dff772f6a477c44d59a7c626bbcdc7e481deacaf77504734b0d277f1"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/ui/chat/ArtifactDocumentTest.kt",
+          "version": "repo-file-v1:sha256:79ba953f29486ec31979d70c8dee26b54ab87945f79e2da1dcd0763ccfe03158"
+        }
+      ]
+    },
+    {
+      "id": "claim_1a9a345302d55564ef7001b653a84f04",
+      "statement": "The Android Vault sharing label names the recipient devices in every supported locale.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/VaultStringsTest.kt",
+          "version": "repo-file-v1:sha256:8300d22c29abb50d36c3129c5a575d69c454fdcb2e22c0ef22595b85a3071575"
+        }
+      ]
+    },
+    {
+      "id": "claim_6b9577dc764520ebffadc9ed6cb30cd5",
+      "statement": "The Android app has application id computer.mexerica.android, min SDK 33, target SDK 36, compile SDK 37, and a default API_BASE_URL of https://api.mexerica.app that debug builds can override.",
+      "evidence": [
+        {
+          "resource": "repo://apps/android/app/build.gradle.kts",
+          "version": "repo-file-v1:sha256:52e33b3b015355b50d383553b09db79a07b3689c6052ab9df81fec487c77e793"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

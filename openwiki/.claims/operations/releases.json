@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d3569299eb887853111e465afbafcb0da7c46f82130fb457559579c36ea034a6",
+  "claims": [
+    {
+      "id": "claim_8767832068f045fca42c5ce5ab19c884",
+      "statement": "Desktop, Backend, CLI and iOS releases use per-component tags (vX.Y.Z, backend-vX.Y.Z, cli-vX.Y.Z, ios-vX.Y.Z) matching the package version, and are dispatched from main with the tag as input rather than triggered by tag pushes; release workflows do not deploy the hosted service.",
+      "evidence": [
+        {
+          "resource": "repo://docs/releases.md",
+          "version": "repo-file-v1:sha256:8a6e1884f1ea8bbbff164f0de07eb79dbb12cc450ddeb1b8215ed27c90c4dfd1"
+        }
+      ]
+    },
+    {
+      "id": "claim_2e8f895df0b84477aec7bbf5fafabbd7",
+      "statement": "verify-release-provenance.sh fails unless the release commit is reachable from main, signed by GitHub, and the head of a successful merge_group run on the merge queue branch.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/verify-release-provenance.sh#L1-L24",
+          "version": "repo-lines-v1:sha256:2691e2b545b89e1e6ee5b8e05d460e939022297328cabce74b1643b8ef6dfcec:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhMTRkYTk4MDFlYjdkMzFkMzA3NmVkNmY3NmRjMzhhZGYxY2E4N2YwNzQ2NmVmZGJjNmMwNDg3MGQzZjA4MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6895564be73548aea6a47c5ca7911fcc",
+      "statement": "release-workflows.test.mjs checks that release workflows cannot publish without the provenance gate and that the gate runs only from main.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/release-workflows.test.mjs#L37-L80",
+          "version": "repo-lines-v1:sha256:cc7639c2972da0b6c6b61d76bf10b048853269a99e2ab7a06606d0794ac5b85f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0NmM2NTExZTEyYTE4YjlkYTQ0ZWYyZjBkZDUxZTJhMGEzOTUwODhkOWM3NjRiOTE4ZGNkZmYwYTgxY2YxZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiNjI0YzU4MDJkOGFkMDFlZTA0ZjI2NjRmMzczM2YyZTAwYzIwNTI3NjkyNTEzMTU2YjRlMzBhNzNhZTMzMWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQwZWIyZGRlNDE0ZWNiMmIzZTFmNTc2OTY3Njk0OWZjYjA2MzRhZGUyMDBmNDcxYTEyYzAxYTM5Mjg4MWJhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc2MmZjNGY2NjMyMDk1YWRhYTBjY2JhOWNkZGExNTYxOWE5MGM0YzQ3Nzk4MTVlYzc5NzBhZTYwZTdiNWM1YTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd50cea2eca946c28933b17049ad8e58",
+      "statement": "The Desktop release builds macOS arm64 and x64 (signed and notarized), Windows and Linux AppImages, publishes the macOS update manifest and GitHub Release only after all platforms succeed, and uses a short-lived AWS role via GitHub OIDC in a protected environment.",
+      "evidence": [
+        {
+          "resource": "repo://docs/releases.md#L41-L74",
+          "version": "repo-lines-v1:sha256:213fe04fd05b9252cf0a5d9817cb32839f4b554471caffadaaa21989c18c1a51:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5ODdjZjQ0M2I4OWZkZmUzYjJlMzcyNzYzZmFkY2UzNTg0Y2IzZGVkZWEzZDY3MmE3ZmNjNTJlMzVkN2ZmNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzODQ3NjJkOWE0MjAwNGQ0MWQwZGRhY2E4NTk3NmYyYWU1ZTNmZjIwNWJiNjFiN2Y3MjA4NWRjMmYwNDk4ZjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmM2RmMmI4ZWQ3MWI4MDMzYTZmNGYwYTYxMzQ1NTJjMTIxNTYxYmUyZDkwMGM2MGViN2QyMjMwNzM2NmE3YzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlmM2QyZTQ2MTZkNGY4MmZmZDFmYjE4YzI4M2VlMGQxZDIyM2Y4N2ZiYjc3MjcwODgyNDM3YmU5YjE5MDM2ZmUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9e6e3f39201f4e25a4f82b3b70ff5c56",
+      "statement": "The backend image can be built from its own Dockerfile.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/Dockerfile",
+          "version": "repo-file-v1:sha256:28ea33d3a6122a5829f0ee577e5b16adea72a304b73b096cd743cefdcebbc742"
+        }
+      ]
+    },
+    {
+      "id": "claim_4f122f89abb7409c94e23c145dcf3c7a",
+      "statement": "The iOS release uploads to TestFlight External Beta with a UTC-minute build number, then submits for App Store review and publishes a GitHub Release using whats-new.txt.",
+      "evidence": [
+        {
+          "resource": "repo://docs/releases.md#L125-L145",
+          "version": "repo-lines-v1:sha256:074083affcec1df2eab440dc1c2cceb80fbb9570b2a78e5d1a5c5eaf00e46bdd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmOGQ2ZmI1NDBhYTM2MTM5YTQ2ZDYzMWM4MTE0MjNlMmQyZjBlMjgyYTMzMzY2NTM2YzYxODMyYjljYmEwMDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkYjU1OGM4ODU1OTc5YjBiODdhNmQyOWY4YzEwZmI4ZDQxOTZhYjU2MmQ3M2UxNjk2OWQzNjM2Mzk0OWQ4OTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliMzM0OTYyMjc4YzQ1NTgyYTlhMWM0YzQ1NjUzMjMyYjJkZDJjYjhiN2E4Y2U1YjY2ZmE5ZTM3ZTVlODI0MDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4NGExOTUwNzdmZDg5NGQ3YjEzMGJmOWVkYWUzNmQwZTRjZDJhMTA3OGFlYzJlNTE4NjA3NDIxZTQwNmQ1M2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_81a1fd2fd4dc44d38ddd604e656c74f2",
+      "statement": "Runtime versions are independent from Desktop.",
+      "evidence": [
+        {
+          "resource": "repo://apps/runtime/package.json",
+          "version": "repo-file-v1:sha256:d6dbac1bf56fdfee99b3b213f1eed4d4d6f81266929302c8954e0ab061880c1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_9428c0a4529c2118a1249103c935877b",
+      "statement": "A source import is not a release. For example, the Desktop 0.167 import was followed by 0.168.0 in the source tree. Read each component's own version file, including the CLI's `Cargo.toml`, rather than applying the Desktop version to the server or runtime. Check contract changes against older clients and self-hosted servers before publishing.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/package.json",
+          "version": "repo-file-v1:sha256:57acb8076cfa66a0504cd272e02e0b9b9516eedad5af4446f29b79a97b1738b4"
+        },
+        {
+          "resource": "repo://apps/backend/package.json",
+          "version": "repo-file-v1:sha256:c2791979387569d531b2f3992bac7790b7eaf291511ae04269b31bd460301870"
+        },
+        {
+          "resource": "repo://apps/runtime/package.json",
+          "version": "repo-file-v1:sha256:d6dbac1bf56fdfee99b3b213f1eed4d4d6f81266929302c8954e0ab061880c1f"
+        },
+        {
+          "resource": "repo://apps/cli/Cargo.toml",
+          "version": "repo-file-v1:sha256:71214ca76dc6a19211ad5793cd1eea241ce32a22ded9537b1335d3d0ed1ee503"
+        }
+      ]
+    },
+    {
+      "id": "claim_912bbdcde8ee5d4cbe437b5db68ff2b7",
+      "statement": "The embedded engine ships with the app and requires a separate upgrade comparison and package verification.",
+      "evidence": [
+        {
+          "resource": "repo://docs/mexerica/engine-upgrades.md",
+          "version": "repo-file-v1:sha256:bcb37f8b7e357df35087471363fe0e573a6810b60daf7b336094dd89b5c3d66e"
+        },
+        {
+          "resource": "repo://apps/desktop/local-runtime/engine-package.test.mjs",
+          "version": "repo-file-v1:sha256:e6dc95bb1ced8488d82ec288ba7ad94a34085642c06fce8492d962e56021994c"
+        }
+      ]
+    },
+    {
+      "id": "claim_7e25ab56b9f30ea53204e6bc1a6a4c12",
+      "statement": "On macOS only, the builder sets the two verified packaged engine resources to 0644 for updates without modifying the cache.",
+      "evidence": [
+        {
+          "resource": "repo://brand/desktop-builder.mjs",
+          "version": "repo-file-v1:sha256:b7935ad2897783c43a3ba8f8255f4bf89348cbe2a0089fb04b378c43bcd38b33"
+        },
+        {
+          "resource": "repo://apps/desktop/local-runtime/mexerica/engine/mac.mjs",
+          "version": "repo-file-v1:sha256:41c9b681aada0039c797b3ff842472468f66a325d925ecec6b124a6139a1ab83"
+        },
+        {
+          "resource": "repo://apps/desktop/local-runtime/engine-package.test.mjs",
+          "version": "repo-file-v1:sha256:e6dc95bb1ced8488d82ec288ba7ad94a34085642c06fce8492d962e56021994c"
+        }
+      ]
+    },
+    {
+      "id": "claim_92c533a1b2be1414b7f9f2f159c658e0",
+      "statement": "The source versions are recorded in component manifests independently of deployment or publication.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/package.json",
+          "version": "repo-file-v1:sha256:57acb8076cfa66a0504cd272e02e0b9b9516eedad5af4446f29b79a97b1738b4"
+        },
+        {
+          "resource": "repo://apps/backend/package.json",
+          "version": "repo-file-v1:sha256:c2791979387569d531b2f3992bac7790b7eaf291511ae04269b31bd460301870"
+        },
+        {
+          "resource": "repo://apps/android/package.json",
+          "version": "repo-file-v1:sha256:e60045e0b465a673b9a06d5f5c97eae071495e4a028e24760827f9872869535b"
+        },
+        {
+          "resource": "repo://apps/cli/Cargo.toml",
+          "version": "repo-file-v1:sha256:71214ca76dc6a19211ad5793cd1eea241ce32a22ded9537b1335d3d0ed1ee503"
+        },
+        {
+          "resource": "repo://apps/runtime/package.json",
+          "version": "repo-file-v1:sha256:d6dbac1bf56fdfee99b3b213f1eed4d4d6f81266929302c8954e0ab061880c1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_696bef3cd94794134623bc0c5a51f95e",
+      "statement": "The backend image can be built from its own Dockerfile.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/Dockerfile",
+          "version": "repo-file-v1:sha256:28ea33d3a6122a5829f0ee577e5b16adea72a304b73b096cd743cefdcebbc742"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

@@ -1,0 +1,183 @@
+package ai.nuphos.android.ui.chat
+
+import ai.nuphos.android.mexerica.messagesearch.messageRevealMark
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import ai.nuphos.android.model.ChatRow
+import ai.nuphos.android.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+
+/**
+ * The space under a row, by what the row is, as iOS `rowSpacing` (ConversationView.swift:524-534):
+ * an answer closes a turn, so it gets the most room; an answered question sits close to what follows.
+ */
+internal fun transcriptRowSpacing(row: ChatRow, next: ChatRow? = null): Dp = when {
+    // iOS draws a message's emoji inside the message's own row, 6 under it (`VStack(spacing: 6)`),
+    // and the message's spacing goes under the emoji instead.
+    next is ChatRow.Reactions && next.messageId == row.messageIdOrNull() -> 6.dp
+    next is ChatRow.Rewound -> 6.dp
+    else -> messageRowSpacing(row)
+}
+
+private fun ChatRow.messageIdOrNull(): String? = when (this) {
+    is ChatRow.User -> messageId
+    is ChatRow.AssistantText -> messageId
+    else -> null
+}
+
+private fun messageRowSpacing(row: ChatRow): Dp = when (row) {
+    is ChatRow.AssistantText -> 28.dp
+    is ChatRow.User, is ChatRow.Failed -> 22.dp
+    is ChatRow.Timestamp -> 14.dp
+    is ChatRow.Reasoning, is ChatRow.Tool, is ChatRow.ToolRun, is ChatRow.Work,
+    is ChatRow.Memory, is ChatRow.MemoryRecall, is ChatRow.OutsideSignals, is ChatRow.Downloads -> 14.dp
+    is ChatRow.Activity, is ChatRow.Hint, is ChatRow.Event -> 18.dp
+    is ChatRow.Answered -> 6.dp
+    // Under the emoji, the space its message would have had: a person's message 22, an answer 28.
+    is ChatRow.Reactions -> if (row.mine) 22.dp else 28.dp
+    is ChatRow.Rewound -> 22.dp
+    // Android's own 1 dp end marker: it adds nothing under the last row.
+    ChatRow.Bottom -> 0.dp
+}
+
+/**
+ * Follow content only while the reader is at the end or explicitly asks for it.
+ * [bottomInset] is what the screen lays over the list's bottom edge: the last row and the button stay above it.
+ */
+@Composable
+internal fun TranscriptList(
+    rows: List<ChatRow>,
+    latestRequest: Int,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    bottomInset: Dp = 0.dp,
+    /** Mexerica (MEP-1743): the message a search asked to open at. */
+    reveal: ai.nuphos.android.mexerica.messagesearch.MessageReveal? = null,
+    content: @Composable (ChatRow) -> Unit,
+) {
+    var following by remember(state) { mutableStateOf(true) }
+    var autoScrolling by remember(state) { mutableStateOf(false) }
+    var userScrolling by remember(state) { mutableStateOf(false) }
+    var seenRequest by remember(state) { mutableStateOf(latestRequest) }
+    var jumpRequest by remember(state) { mutableStateOf(0) }
+
+    LaunchedEffect(state) {
+        state.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                userScrolling = true
+                following = false
+            }
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { scrolling ->
+            if (scrolling && !autoScrolling) {
+                userScrolling = true
+                following = false
+            } else if (!scrolling && userScrolling) {
+                userScrolling = false
+                following = !state.canScrollForward
+            }
+        }
+    }
+    val viewportEnd = state.layoutInfo.viewportEndOffset
+    LaunchedEffect(rows, latestRequest, following, jumpRequest, viewportEnd) {
+        if (latestRequest != seenRequest) {
+            seenRequest = latestRequest
+            following = true
+        }
+        if (following && rows.isNotEmpty()) {
+            autoScrolling = true
+            try {
+                withFrameNanos { }
+                state.scrollToItem(rows.lastIndex)
+            } finally {
+                autoScrolling = false
+            }
+        }
+    }
+    val found = reveal?.found
+    val foundRow = found?.let { ai.nuphos.android.mexerica.messagesearch.MessageTarget.row(rows, it) } ?: -1
+    LaunchedEffect(found, foundRow) {
+        if (found == null || foundRow < 0) return@LaunchedEffect
+        following = false
+        autoScrolling = true
+        try {
+            withFrameNanos { }
+            state.scrollToItem(foundRow, -state.layoutInfo.viewportSize.height / 4)
+        } finally {
+            autoScrolling = false
+        }
+        reveal.shown(found)
+    }
+    val markedRow = reveal?.marked?.let { ai.nuphos.android.mexerica.messagesearch.MessageTarget.row(rows, it) } ?: -1
+    // Rows can grow after the initial jump (e.g. an inline plan finishes loading).
+    // While still following, keep the latest row in view; a reader scroll stops following.
+    val lastIndex by rememberUpdatedState(rows.lastIndex)
+    LaunchedEffect(state) {
+        snapshotFlow { following && !userScrolling && state.canScrollForward }
+            .collect { behind ->
+                if (behind && lastIndex >= 0) {
+                    autoScrolling = true
+                    // As the initial jump: a scroll during a measure pass throws.
+                    try {
+                        withFrameNanos { }
+                        state.scrollToItem(lastIndex)
+                    } finally {
+                        autoScrolling = false
+                    }
+                }
+            }
+    }
+    val scrollToLatest = stringResource(R.string.chat_scroll_to_latest)
+    Box(modifier) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize().testTag("transcript-list"),
+            // iOS `additionalInsets`: 12 above the first row and 12 under the last (TranscriptList.swift:95).
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp + bottomInset),
+        ) {
+            itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                Column(Modifier.padding(bottom = transcriptRowSpacing(row, rows.getOrNull(index + 1)))
+                    .then(if (index == markedRow) Modifier.messageRevealMark(MaterialTheme.colorScheme.primary) else Modifier)) { content(row) }
+            }
+        }
+        // iOS `latestButton` (TranscriptList.swift:189-203): a filled, neutral capsule with the Lucide arrow, 16 from the side and 12 up.
+        if (!following) Surface(
+            onClick = { following = true; jumpRequest++ },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp + bottomInset).size(40.dp)
+                .semantics { contentDescription = scrollToLatest },
+            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface,
+        ) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.chat_lucide_arrow_down), null, Modifier.size(18.dp)) } }
+    }
+}

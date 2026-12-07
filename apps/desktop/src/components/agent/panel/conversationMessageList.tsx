@@ -1,0 +1,323 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint-disable max-lines -- Keep the local attachment alongside its existing message. */
+import { AlarmClock, Loader2 } from 'lucide-react'
+import { Fragment, useMemo } from 'react'
+
+import { t } from '../../../i18n'
+import { runtimeAllows, runtimeIsExecuting } from '../../../lib/runtimeExecution'
+import { BergaAssistantMessage } from '../../../mexerica/berga/BergaSpeech'
+import { UndoGate } from '../../../mexerica/chat/checkpoints'
+import { RewindNotice } from '../../../mexerica/chat/rewind/RewindNotice'
+import { RewindScope } from '../../../mexerica/chat/rewind/RewindScope'
+import { UnreadFromHere } from '../../../mexerica/mark-unread/UnreadFromHere'
+import { ConversationDeliveryNotice } from '../../../mexerica/chat-connect/UnconfirmedMessageNotice'
+import { InlineBackgroundWork } from '../../../mexerica/chat/InlineBackgroundWork'
+import { assistantQuoteAttrs, quotableMessageAttrs } from '../../../mexerica/chat-quote/contract'
+import { LocalVideo } from '../../../mexerica/video-attachments/history'
+import { useLocalVideos } from '../../../mexerica/video-attachments/useLocalVideos'
+import { useReactionTarget } from '../../reactions/useReactionTarget'
+import { useReportVisibleError } from '../../VisibleErrorReporter'
+import {
+  useOpenRequestedArtifact,
+  usePublishSessionArtifacts,
+} from '../artifacts/useSessionArtifacts'
+
+import { conversationActivity } from './activity'
+import { toolAnchorIds } from './chatTarget'
+import { CardConversationContext } from './connectCardContext'
+import { unconfirmedChatNotice } from './conversationCatchUp'
+import { DecisionCardsProvider } from './DecisionCardsProvider'
+import { AgentHomeAnimation } from './homeAnimation'
+import { OpenQuestionCards } from './OpenQuestionCards'
+import { CollapsedWorkView } from './partChrome'
+import { collapseRepeatedFailures } from './repeatedFailures'
+import { DEFERRED_MESSAGE_STYLE } from './status'
+import { ReplyFooter } from './replyFooter'
+import { TabSignInCard } from './TabSignInCard'
+import { MovingSessionLine, TimelineEventLine } from './TimelineEventLine'
+import { placeTimelineEvents } from './timelineEvents'
+import { isShownMessage } from './turnBoundaries'
+import { UserMessage } from './UserMessage'
+import { useSessionDesktops } from './useSessionDesktops'
+import { useTransferDownloads } from './useTransferDownloads'
+
+import type { ConversationProps } from './conversationProps'
+import type { Message, Tab } from './model'
+
+function MessageList({
+  tab,
+  teamId,
+  currentUrl,
+  lastMsg,
+  now,
+  statusLabel,
+  sendingFeedback = false,
+  hasEarlier,
+  captureEarlierAnchor,
+  onLoadEarlier,
+  activePlanCanAct,
+  onOpenNuphosLink,
+  onOpenAgentSettings,
+  onEditMessage,
+  isTeamAdmin,
+  onMessageFeedback,
+  onRequestFeedbackComment,
+}: Pick<
+  ConversationProps,
+  | 'teamId'
+  | 'currentUrl'
+  | 'onLoadEarlier'
+  | 'activePlanCanAct'
+  | 'onOpenNuphosLink'
+  | 'onOpenAgentSettings'
+  | 'onEditMessage'
+  | 'onMessageFeedback'
+> & {
+  tab: Tab
+  lastMsg: Message | undefined
+  now: number
+  sendingFeedback?: boolean
+  statusLabel: string | null
+  hasEarlier: boolean
+  captureEarlierAnchor: () => void
+  isTeamAdmin: boolean
+  onRequestFeedbackComment: (messageId: string) => void
+}) {
+  const unconfirmed = tab.error === unconfirmedChatNotice()
+
+  useReportVisibleError(unconfirmed ? null : tab.error, 'agent_conversation_error')
+  useSessionDesktops(tab, teamId)
+  usePublishSessionArtifacts(tab.sessionId, tab.messages)
+  useOpenRequestedArtifact(tab.sessionId, teamId, onOpenNuphosLink)
+  const downloadsByMessage = useTransferDownloads(tab, teamId, hasEarlier)
+  const localVideos = useLocalVideos(
+    tab.foreign || tab.readOnly ? undefined : teamId,
+    tab.sessionId,
+    tab.streaming,
+  )
+  // Whoever may reply may react, to any message (the rating stays the owner's).
+  const reactTo = useReactionTarget(teamId, tab.sessionId, !tab.readOnly)
+  const messages = useMemo(() => collapseRepeatedFailures(tab.messages), [tab.messages])
+  const timeline = placeTimelineEvents(messages, tab.timelineEvents, hasEarlier)
+  // Events newer than the moment this session was opened animate in; the ones
+  // it opened with do not.
+  const openedAt = tab.openedAt ?? 0
+  const protectedIds = new Set(
+    [...downloadsByMessage].filter(([, groups]) => groups.length > 0).map(([id]) => id),
+  )
+  const boundaryIds = new Set(
+    [...timeline.before].filter(([, events]) => events.length > 0).map(([id]) => id),
+  )
+  const activity = conversationActivity(messages, protectedIds, boundaryIds)
+  const renderAssistant = (
+    m: Message,
+    isLast: boolean,
+    isStreamingMessage: boolean,
+    prevCreatedAt?: number,
+    history = false,
+  ) => (
+    <div
+      key={m.id}
+      data-message-id={m.id}
+      {...assistantQuoteAttrs(m.id, tab, m.metadata?.sender.displayName, t('Assistant'))}
+      className="transition-shadow"
+      style={isLast ? undefined : DEFERRED_MESSAGE_STYLE}
+    >
+      {!history && <UnreadFromHere sessionId={tab.sessionId} messageId={m.id} />}
+      {m.turnOrigin === 'autonomous' && !activity.before.has(m.id) && (
+        <div className="mb-4 flex items-center gap-2 text-[11.5px] text-tertiary">
+          <AlarmClock className="h-3.5 w-3.5" />
+          <span className="whitespace-nowrap">{t('Resumed automatically')}</span>
+          <div className="h-px flex-1 bg-line-control/60" />
+        </div>
+      )}
+      <BergaAssistantMessage
+        tab={tab}
+        message={m}
+        activityHistory={history}
+        teamId={teamId}
+        sessionId={tab.sessionId}
+        currentUrl={currentUrl}
+        streaming={isStreamingMessage}
+        now={isStreamingMessage ? now : 0}
+        downloadGroups={downloadsByMessage.get(m.id)}
+        prevCreatedAt={m.turnOrigin === 'autonomous' ? undefined : prevCreatedAt}
+        isLatestReply={isLast}
+        activePlanCanAct={activePlanCanAct ?? null}
+        canReplyToQuestions={!tab.readOnly}
+        canActOnPlans={
+          (runtimeAllows(tab.runtimeState, 'send') || runtimeAllows(tab.runtimeState, 'reply')) &&
+          !tab.readOnly
+        }
+        isTeamAdmin={isTeamAdmin}
+        onOpenNuphosLink={onOpenNuphosLink}
+        // Feedback is owner-only (backend 403s otherwise); read-only
+        // team views get copy + time but no vote buttons.
+        onMessageFeedback={tab.readOnly || tab.foreign ? undefined : onMessageFeedback}
+        onRequestFeedbackComment={onRequestFeedbackComment}
+        reactTo={isStreamingMessage ? undefined : reactTo}
+      />
+      {!history && <ReplyFooter tab={tab} message={m} all={messages} live={isStreamingMessage} />}
+      <RewindNotice messageId={m.id} />
+    </div>
+  )
+
+  return (
+    // The composer's inner padding, so messages stay inside its edges.
+    <div className="flex flex-col gap-4 px-3">
+      {hasEarlier && (
+        <div
+          // Read by SessionFindBar: part of the conversation is not in the DOM.
+          data-earlier-messages
+          className="flex items-center justify-center gap-2 py-1 text-[11.5px] text-tertiary"
+        >
+          {tab.loadingEarlier ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {t('Loading earlier messages…')}
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                captureEarlierAnchor()
+                onLoadEarlier?.()
+              }}
+              className="hover:text-main transition-colors"
+            >
+              {t('Load earlier messages')}
+            </button>
+          )}
+        </div>
+      )}
+      {messages.length === 0 ? (
+        <div className="flex min-h-[30vh] items-end">
+          <AgentHomeAnimation />
+        </div>
+      ) : (
+        messages.map((m, mi) => {
+          if (activity.hidden.has(m.id) || !isShownMessage(m)) return null
+          const isLast = m.id === lastMsg?.id
+          // Turn start for the "Worked for Xs" fold: the preceding user
+          // message's persisted time.
+          const prevCreatedAt = messages[mi - 1]?.createdAt
+          // Only the last message can be streaming, and only a running tool
+          // reads `now` — so historical messages get a frozen `now`, keeping
+          // their memoized render stable across the 1s streaming tick.
+          const isStreamingMessage = runtimeIsExecuting(tab.runtimeState) && isLast
+          // Defer paint on everything but the last message (see
+          // DEFERRED_MESSAGE_STYLE) so a growing/streaming tail stays live.
+          const wrapperStyle = isLast ? undefined : DEFERRED_MESSAGE_STYLE
+
+          const message =
+            m.role === 'user' ? (
+              <div
+                key={m.id}
+                data-message-id={m.id}
+                {...quotableMessageAttrs(m.id, m.metadata?.sender.displayName || t('You'))}
+                className="mt-4 transition-shadow first:mt-0" // A new turn: the room goes above it.
+                style={wrapperStyle}
+              >
+                <UserMessage
+                  message={m}
+                  teamId={teamId}
+                  onOpenNuphosLink={onOpenNuphosLink}
+                  onEdit={onEditMessage?.allowed(m) ? onEditMessage.edit : undefined}
+                  reactTo={reactTo}
+                />
+                {localVideos.scope && localVideos.ids?.has(m.id) && (
+                  <LocalVideo
+                    key={`${localVideos.scope.owner}:${m.id}`}
+                    scope={localVideos.scope}
+                    id={m.id}
+                  />
+                )}
+              </div>
+            ) : (
+              renderAssistant(m, isLast, isStreamingMessage, prevCreatedAt)
+            )
+
+          return (
+            <Fragment key={activity.before.get(m.id)?.[0].id ?? m.id}>
+              {timeline.before.get(m.id)?.map((event) => (
+                <TimelineEventLine
+                  key={`${event.at}-${event.text}`}
+                  event={event}
+                  reveal={Date.parse(event.at) > openedAt}
+                  teamId={teamId}
+                  onOpenNuphosLink={onOpenNuphosLink}
+                />
+              ))}
+              {activity.before.has(m.id) && (
+                <CollapsedWorkView
+                  seconds={null}
+                  label={t('Activity')}
+                  messageIds={activity.before.get(m.id)?.map((entry) => entry.id)}
+                  toolCallIds={toolAnchorIds(
+                    activity.before.get(m.id)?.flatMap((entry) => entry.parts) ?? [],
+                  )}
+                >
+                  {() =>
+                    activity.before
+                      .get(m.id)
+                      ?.map((entry) => renderAssistant(entry, false, false, undefined, true))
+                  }
+                </CollapsedWorkView>
+              )}
+              {message}
+            </Fragment>
+          )
+        })
+      )}
+      {timeline.trailing.map((event) => (
+        <TimelineEventLine
+          key={`${event.at}-${event.text}`}
+          event={event}
+          reveal={Date.parse(event.at) > openedAt}
+          teamId={teamId}
+          onOpenNuphosLink={onOpenNuphosLink}
+        />
+      ))}
+      <OpenQuestionCards tab={tab} now={now} />
+      {tab.movingTo && <MovingSessionLine label={tab.movingTo} />}
+      <InlineBackgroundWork
+        tab={tab}
+        teamId={teamId}
+        statusLabel={statusLabel}
+        sendingFeedback={sendingFeedback}
+        now={now}
+        onOpenNuphosLink={onOpenNuphosLink}
+      />
+      <TabSignInCard
+        tab={tab}
+        teamId={teamId}
+        statusLabel={statusLabel}
+        isTeamAdmin={isTeamAdmin}
+        onOpenAgentSettings={onOpenAgentSettings}
+      />
+      <ConversationDeliveryNotice sessionId={tab.sessionId} error={tab.error} />
+      <div className="h-px" />
+    </div>
+  )
+}
+
+/** The transcript; each choice card reads its answer from the replies after it. */
+export function ConversationMessageList(props: Parameters<typeof MessageList>[0]) {
+  const { teamId, isTeamAdmin } = props
+  const { sessionId, title: name } = props.tab
+  const conversation = useMemo(
+    () => (teamId && sessionId ? { teamId, sessionId, name, isTeamAdmin } : null),
+    [teamId, sessionId, name, isTeamAdmin],
+  )
+
+  return (
+    <DecisionCardsProvider tab={props.tab}>
+      <CardConversationContext.Provider value={conversation}>
+        <RewindScope tab={props.tab} teamId={teamId}>
+          <UndoGate tab={props.tab} list={<MessageList {...props} />} />
+        </RewindScope>
+      </CardConversationContext.Provider>
+    </DecisionCardsProvider>
+  )
+}

@@ -1,0 +1,489 @@
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import PhotosUI
+import SwiftUI
+
+/// Settings: the accounts signed in here, then one row for each subject, each with its own page, and a
+/// search that finds a page by what it holds. Workspace switching stays in Areas or the toolbar.
+struct ProfileSheet: View {
+    @Environment(AuthSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    /// Absent when shown before sign-in finishes (the AI consent screen).
+    @Environment(AgentStore.self) private var store: AgentStore?
+    let user: NuphosUser
+    /// Back to two-factor setup after the sign-in it asked for.
+    var openTwoFactor = false
+    private var currentUser: NuphosUser { session.user ?? user }
+    @AppStorage(BotAvatars.enabledKey, store: BotAvatars.defaults) private var botAvatars = true
+    @AppStorage(Analytics.sendUsageDataKey, store: Analytics.defaults) private var sendUsageData = true
+
+    @State private var editing = false
+    @State private var showAppIcons = false
+    @State private var showTwoFactor = false
+    @State private var alone: AloneSettingsModel?
+    @State private var privacyError: String?
+    @State private var noticeSilence = NoticeSilenceModel()
+    @State private var outsideCheckReads: Int?
+    @AppStorage(Whisper.promptKey) private var whisperPrompt = Whisper.defaultPrompt
+
+    @State private var query = ""
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
+    @AppStorage(OnboardingLanguage.preferenceKey) private var language = ""
+
+    /// Each row of Settings, and the page it opens.
+    enum Page: String, CaseIterable, Identifiable {
+        case appearance, notifications, voice, conversation, connectors, vault, computers, security, privacy, about, deletion
+        var id: Self { self }
+
+        var icon: String {
+            switch self {
+            case .appearance: "moon"
+            case .notifications: "bell"
+            case .voice: "mic"
+            case .conversation: "message-circle"
+            case .connectors: "blocks"
+            case .vault: "key-round"
+            case .computers: "laptop"
+            case .security: "shield"
+            case .privacy: "lock"
+            case .about: "circle-help"
+            case .deletion: "trash-2"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .appearance: String(localized: "Appearance and language")
+            case .notifications: String(localized: "Notifications")
+            case .voice: String(localized: "Voice and microphone")
+            case .conversation: String(localized: "Conversations")
+            case .connectors: String(localized: "Connectors")
+            case .vault: String(localized: "Vault")
+            case .computers: String(localized: "Computers")
+            case .security: String(localized: "Security")
+            case .privacy: String(localized: "Privacy")
+            case .about: String(localized: "About Mexerica")
+            case .deletion: String(localized: "Delete account")
+            }
+        }
+
+        /// What the page holds, so a search finds it by any of its settings.
+        var holds: [String] {
+            switch self {
+            case .appearance: [String(localized: "Theme"), String(localized: "Language"), String(localized: "Bot avatars"), String(localized: "App icon")]
+            case .notifications: [String(localized: "Notify when a reply is ready"), String(localized: "Computer notifications")]
+            case .voice: [String(localized: "Voice"), String(localized: "Transcription prompt")]
+            case .computers: [String(localized: "Computer access")]
+            case .security: [String(localized: "Signed-in devices"), String(localized: "Authentication")]
+            case .privacy: [String(localized: "Send usage data"), String(localized: "Privacy policy")]
+            case .conversation, .connectors, .vault, .about, .deletion: []
+            }
+        }
+    }
+
+    private var sendNoticeSilence: NoticeSilenceModel.Send {
+        NoticeSilenceAPI.send(token: session.token, timeZone: ClockPreference.shared.zone)
+    }
+
+    private static let groups: [[Page]] = [
+        [.appearance, .notifications, .voice, .conversation], [.connectors, .vault, .computers], [.security, .privacy, .about], [.deletion],
+    ]
+
+    private func offers(_ page: Page) -> Bool {
+        switch page {
+        case .connectors: store != nil
+        case .vault: session.token != nil && session.user != nil
+        case .computers: store?.selectedTeam != nil
+        default: true
+        }
+    }
+
+    private func found(_ page: Page) -> Bool {
+        let undo = page == .conversation && alone?.offered == true ? [String(localized: "Act without asking when it can be undone")] : []
+        return HomeSearch.normalized(query).isEmpty || HomeSearch.matches(query, [page.title] + page.holds + undo)
+    }
+
+    private func row(_ page: Page) -> some View {
+        NavigationLink {
+            destination(page)
+        } label: {
+            HStack(spacing: 14) {
+                LucideIcon(page.icon, size: 18)
+                    .frame(width: 24)
+                    .foregroundStyle(page == .deletion ? Theme.danger : Theme.heading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(page.title).foregroundStyle(page == .deletion ? Theme.danger : Theme.heading)
+                    if !page.holds.isEmpty {
+                        Text(page.holds.joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(page.title)
+        }
+        .accessibilityIdentifier(page == .vault ? "profile-vault" : "settings.\(page.rawValue)")
+    }
+
+    private func settings<Content: View>(_ page: Page, @ViewBuilder content: () -> Content) -> some View {
+        List { content() }
+            .listRowSeparator(.hidden)
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
+            .navigationTitle(page.title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+    }
+
+    @ViewBuilder
+    private func destination(_ page: Page) -> some View {
+        switch page {
+        case .appearance: settings(page) { appearanceSections }
+        case .notifications:
+            settings(page) {
+                NoticeSilenceSection(model: noticeSilence, send: sendNoticeSilence)
+                NotifyOnCompletionToggle {
+                    NavigationLink("Computer notifications") { ComputerNotificationsView() }
+                }
+            }
+        case .voice: settings(page) { voiceSections }
+        case .conversation: settings(page) { conversationSections }
+        case .connectors: ConnectorsPage().navigationTitle("Connectors")
+        case .vault:
+            if let token = session.token, let user = session.user { VaultView(token: token, userId: user.id) }
+        case .computers:
+            settings(page) {
+                Section {
+                    NavigationLink("Computer access") { ComputerAccessView() }
+                } footer: {
+                    Text("What the bot may do on each computer you manage without asking. Off by default.")
+                }
+                .listRowBackground(Theme.surface)
+            }
+        case .security:
+            settings(page) {
+                Section {
+                    NavigationLink("Signed-in devices") {
+                        SignedInDevicesView {
+                            dismiss()
+                            session.signOut()
+                        }
+                    }
+                    NavigationLink("Authentication") { twoFactor }
+                    OutsideCheckLink(readsPerDay: outsideCheckReads)
+                }
+                .listRowBackground(Theme.surface)
+            }
+        case .privacy: settings(page) { privacySections }
+        case .about: MexericaAboutView()
+        case .deletion: AccountDeletionView(user: currentUser)
+        }
+    }
+
+    @ViewBuilder
+    private var appearanceSections: some View {
+        Section("Theme") {
+            Picker("Theme", selection: $appearance) {
+                ForEach(AppAppearance.allCases, id: \.self) { option in Text(option.title).tag(option) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            .accessibilityIdentifier("settings.theme")
+        }
+        .listRowBackground(Theme.surface)
+
+        Section {
+            Picker("Language", selection: Binding(get: { OnboardingLanguage.effectiveCode(language) }, set: { code in
+                language = code
+                OnboardingLanguage.persist(picked: code)
+            })) {
+                ForEach(OnboardingLanguage.options, id: \.0) { option in Text(verbatim: option.1).tag(option.0) }
+            }
+            .pickerStyle(.navigationLink)
+            .accessibilityIdentifier("settings.language")
+        } footer: {
+            Text("Close and open the app to see everything in the new language.")
+        }
+        .listRowBackground(Theme.surface)
+
+        Section {
+            Toggle("Bot avatars", isOn: $botAvatars)
+            #if os(iOS)
+            NavigationLink("App icon") { AppIconPicker() }
+            #endif
+        } footer: {
+            Text("Give Bots a character avatar. Turn off to show Runtime icons.")
+        }
+        .listRowBackground(Theme.surface)
+
+        ClockFormatSection()
+    }
+
+    @ViewBuilder
+    private var voiceSections: some View {
+        Section { VoiceSettingsLink() }
+            .listRowBackground(Theme.surface)
+        #if os(iOS)
+        Section {
+            TextField("Transcription prompt", text: $whisperPrompt, axis: .vertical)
+                .lineLimit(2...6)
+                .accessibilityIdentifier("voice.prompt")
+            if whisperPrompt != Whisper.defaultPrompt {
+                Button("Reset prompt") { whisperPrompt = Whisper.defaultPrompt }
+            }
+        } header: {
+            Text("Voice input")
+        } footer: {
+            Text("The prompt sets the writing style and spells names Whisper doesn't know, such as products and services. Voice input is included with a Mexerica subscription; recordings are transcribed by OpenAI Whisper.", comment: "Legal text")
+            DictationProviderNote()
+        }
+        .listRowBackground(Theme.surface)
+        #endif
+    }
+
+    @ViewBuilder
+    private var conversationSections: some View {
+        BotReactionsSection()
+        NextPromptSetting(account: session.user?.id)
+        ReplySuggestionsSetting()
+        ConversationSwipeSettingsSection()
+        ComposerSendKeySettingsSection()
+        if let store { ActionApprovalSettingsSection(model: store.approvalDefault) }
+        if let store, let alone, let teamId = store.selectedTeam?.id {
+            ActAloneSettingsSection(model: alone, token: store.token, teamId: teamId) { Task { await store.reload(afterChange: true) } }
+        }
+    }
+
+    @ViewBuilder
+    private var privacySections: some View {
+        #if !NUPHOS_SHARE_EXTENSION
+        LegalConsentAccountSection()
+        #endif
+        Section {
+            Toggle("Send usage data", isOn: $sendUsageData)
+                .accessibilityIdentifier("privacy.usageData")
+                .onChange(of: sendUsageData) { _, on in
+                    Analytics.shared.setSendUsageData(on, user: session.user)
+                }
+            Link("Privacy policy", destination: URL(string: "https://www.mexerica.app/privacy")!)
+            if session.aiConsentAccepted {
+                Button("Withdraw AI data sharing permission") {
+                    Task {
+                        do { try await session.setAIConsent(accepted: false); dismiss() }
+                        catch { privacyError = error.localizedDescription }
+                    }
+                }
+            } else {
+                Text("AI data sharing is off. Close Account to read the notice.")
+            }
+            if let privacyError { Text(privacyError).foregroundStyle(.red) }
+        } footer: {
+            Text("Usage data shows Mexerica which features are used, never what you write. It is sent only while you use Mexerica. This setting is saved on this device.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var twoFactor: some View {
+        MexericaAuthenticationPage {
+            TwoFactorView.resumeAfterSignIn()
+            dismiss()
+            session.signOut()
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 10) {
+                        MexericaIcon("search", size: 18).foregroundStyle(Theme.muted)
+                        TextField("Search settings", text: $query)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("settings.search")
+                        if !query.isEmpty {
+                            Button { query = "" } label: { MexericaIcon("x", size: 16).foregroundStyle(Theme.muted).frame(width: 32, height: 32) }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Clear search")
+                        }
+                    }
+                }
+                .listRowBackground(Theme.surface)
+
+                if HomeSearch.normalized(query).isEmpty {
+                    Section("Signed-in accounts") {
+                        SavedAccountsView(allowAdding: true, editProfile: { editing = true })
+                    }
+                    .listRowBackground(Theme.surface)
+                }
+
+                ForEach(Self.groups, id: \.self) { group in
+                    let shown = group.filter { offers($0) && found($0) }
+                    if !shown.isEmpty {
+                        Section {
+                            ForEach(shown) { page in row(page) }
+                        }
+                        .listRowBackground(Theme.surface)
+                    }
+                }
+                if !Page.allCases.contains(where: { offers($0) && found($0) }) {
+                    Text("Nothing found").foregroundStyle(Theme.muted).listRowBackground(Color.clear)
+                }
+
+                Section {
+                    VStack(spacing: 6) {
+                        Image("NuphosMark").resizable().scaledToFit()
+                            .frame(width: 36, height: 36)
+                            .accessibilityLabel("Mexerica logo")
+                        Text("Mexerica").font(.headline)
+                        Text(verbatim: versionLabel)
+                            .font(.caption)
+                            .accessibilityIdentifier("account.version")
+                    }
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            }
+            .listRowSeparator(.hidden)
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
+            // Read as Settings opens, so the voice page is ready when it does.
+            .mexericaVoiceOffer()
+            #if os(iOS)
+            .navigationDestination(isPresented: $showAppIcons) { AppIconPicker() }
+            #endif
+            #if DEBUG
+            .onAppear { if ProcessInfo.processInfo.arguments.contains("-show-app-icons") { showAppIcons = true } }
+            #endif
+            .navigationDestination(isPresented: $showTwoFactor) { twoFactor }
+            .task(id: session.token) { await noticeSilence.load(send: sendNoticeSilence) }
+            .loadsReplySwitch(teamId: store?.selectedTeam?.id)
+            .mexericaSettingsOffers(outsideCheckReads: $outsideCheckReads, teamId: store?.selectedTeam?.id)
+            .onAppear { if openTwoFactor { showTwoFactor = true } }
+            .sheet(isPresented: $editing) { EditProfileSheet(user: currentUser) }
+            // Once as the page appears: the plan and account details are read here, nowhere else.
+            .task { await session.refreshUser() }
+            .task(id: [session.token, store?.selectedTeam?.id]) {
+                alone = nil
+                guard session.aiConsentAccepted, let token = session.token, let teamId = store?.selectedTeam?.id else { return }
+                let model = AloneSettingsModel(source: ActAloneAPI(token: token, teamId: teamId))
+                await model.load()
+                if !Task.isCancelled { alone = model }
+            }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { LucideIcon("x") }
+                        .accessibilityLabel("Close account")
+                }
+            }
+
+        }
+        .tint(Theme.heading)
+        .toggleStyle(SwitchColor())
+    }
+
+    private var versionLabel: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info["CFBundleVersion"] as? String ?? "—"
+        #if DEBUG
+        return "\(version) (\(build)) · Local"
+        #else
+        return "\(version) (\(build))"
+        #endif
+    }
+
+}
+
+#Preview {
+    ProfileSheet(user: .preview).environment(AuthSession())
+}
+
+
+private struct EditProfileSheet: View {
+    @Environment(AuthSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var username: String
+    @State private var photo: PhotosPickerItem?
+    @State private var saving = false
+    @State private var error: String?
+    private let user: NuphosUser
+    private var currentUser: NuphosUser { session.user ?? user }
+
+    init(user: NuphosUser) {
+        self.user = user
+        _name = State(initialValue: user.name)
+        _username = State(initialValue: user.username)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Profile") {
+                    TextField("Name", text: $name).textContentType(.name)
+                    TextField("Username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+                Section {
+                    HStack(spacing: 14) {
+                        AvatarView(user: currentUser, size: 56)
+                        PhotosPicker(currentUser.avatarURL.isEmpty ? "Choose photo" : "Change photo", selection: $photo, matching: .images)
+                    }
+                    if !currentUser.avatarURL.isEmpty {
+                        Button("Remove photo", role: .destructive) { setAvatar(nil) }
+                    }
+                } footer: {
+                    Text("Without a photo, your initials are shown.")
+                }
+                .onChange(of: photo) { _, item in
+                    guard let item else { return }
+                    photo = nil
+                    Task {
+                        guard let data = try? await item.loadTransferable(type: Data.self),
+                              let image = ImageAttachment.avatar(from: data) else {
+                            error = String(localized: "This image could not be read.")
+                            return
+                        }
+                        setAvatar(image)
+                    }
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
+            .disabled(saving)
+            .navigationTitle("Edit profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "Saving…" : "Save") {
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            do {
+                                try await session.updateProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines), username: username.trimmingCharacters(in: .whitespacesAndNewlines), avatarURL: currentUser.avatarURL)
+                                dismiss()
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }.disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || username.isEmpty || name.count > 100 || username.count > 40)
+                }
+            }
+        }
+    }
+
+    private func setAvatar(_ image: Data?) {
+        saving = true
+        error = nil
+        Task {
+            defer { saving = false }
+            do { try await session.setAvatar(image) } catch { self.error = error.localizedDescription }
+        }
+    }
+}

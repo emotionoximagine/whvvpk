@@ -1,0 +1,212 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { withoutUrlSecrets } from '@/lib/byos/redact-url'
+import { PLUGINS_BRAND_NAME } from '@/mexerica/brand'
+
+import { safePromptField } from './credential-prompt-sections'
+
+import type { AgentCredentialOptions } from './types'
+
+type Options = AgentCredentialOptions
+
+function optionalField(key: string, value: string | null): string {
+  return value ? `${key}=${safePromptField(value)}; ` : ''
+}
+
+export function appendGithubInstallationLines(
+  lines: string[],
+  githubInstallations: Options['githubInstallations'],
+  teamId: string,
+) {
+  if (githubInstallations.length === 0) return
+  lines.push('', 'GitHub App installations:')
+  for (const installation of githubInstallations) {
+    const accountLogin = safePromptField(installation.accountLogin)
+
+    lines.push(
+      `- installationId=${installation.installationId}; accountLogin=${accountLogin}; accountType=${installation.accountType}; setupCommand="bash skills/github/scripts/setup-credentials.sh ${teamId} ${installation.installationId}"`,
+    )
+  }
+}
+
+export function appendGitlabBindingLines(
+  lines: string[],
+  gitlabBindings: Options['gitlabBindings'],
+  teamId: string,
+) {
+  if (gitlabBindings.length === 0) return
+  lines.push('', 'GitLab bindings:')
+  for (const binding of gitlabBindings) {
+    const hostUrl = safePromptField(withoutUrlSecrets(binding.hostUrl))
+    const username = safePromptField(binding.username)
+
+    lines.push(
+      `- bindingId=${binding.bindingId}; hostUrl=${hostUrl}; username=${username}; setupCommand="bash skills/gitlab/scripts/setup-credentials.sh ${teamId} ${binding.bindingId}"`,
+    )
+  }
+}
+
+export function appendNotionIntegrationLines(
+  lines: string[],
+  notionIntegrations: Options['notionIntegrations'],
+  teamId: string,
+) {
+  if (notionIntegrations.length === 0) return
+  lines.push('', 'Notion integrations:')
+  for (const integration of notionIntegrations) {
+    const label = safePromptField(integration.label)
+
+    lines.push(
+      `- integrationId=${integration.integrationId}; label=${label}; ${optionalField('workspaceName', integration.workspaceName)}setupCommand="bash skills/notion/scripts/setup-credentials.sh ${teamId} ${integration.integrationId}"`,
+    )
+  }
+}
+
+export function appendUpstashAccountLines(
+  lines: string[],
+  upstashAccounts: Options['upstashAccounts'],
+  teamId: string,
+) {
+  if (upstashAccounts.length === 0) return
+  lines.push('', 'Upstash accounts:')
+  for (const account of upstashAccounts) {
+    const label = safePromptField(account.label)
+
+    lines.push(
+      `- accountId=${account.accountId}; label=${label}; ${optionalField('email', account.email)}setupCommand="bash skills/upstash/scripts/setup-credentials.sh ${teamId} ${account.accountId}"`,
+    )
+  }
+}
+
+export function appendCloudflareAccountLines(
+  lines: string[],
+  cloudflareAccounts: Options['cloudflareAccounts'],
+  teamId: string,
+) {
+  if (cloudflareAccounts.length === 0) return
+  lines.push('', 'Cloudflare accounts:')
+  for (const account of cloudflareAccounts) {
+    lines.push(
+      `- accountId=${account.accountId}; ${optionalField('accountName', account.accountName)}setupCommand="bash skills/cloudflare/scripts/setup-credentials.sh ${teamId} ${account.accountId}"`,
+    )
+  }
+}
+
+export function appendGrafanaInstanceLines(
+  lines: string[],
+  grafanaInstances: Options['grafanaInstances'],
+  teamId: string,
+) {
+  if (grafanaInstances.length === 0) return
+  lines.push('', 'Grafana instances (append any Grafana API path to proxyBase):')
+  for (const instance of grafanaInstances) {
+    const name = safePromptField(instance.name)
+    const grafanaUrl = safePromptField(withoutUrlSecrets(instance.grafanaUrl))
+
+    lines.push(
+      `- instanceId=${instance.instanceId}; name=${name}; grafanaUrl=${grafanaUrl}; proxyBase="/teams/${teamId}/grafana-instances/${instance.instanceId}/proxy"`,
+    )
+  }
+}
+
+export function appendSonarqubeIntegrationLines(
+  lines: string[],
+  sonarqubeIntegrations: Options['sonarqubeIntegrations'],
+) {
+  if (sonarqubeIntegrations.length === 0) return
+  lines.push('', 'SonarQube integrations:')
+  for (const integration of sonarqubeIntegrations) {
+    const label = safePromptField(integration.label)
+    const baseUrl = safePromptField(withoutUrlSecrets(integration.baseUrl))
+
+    lines.push(`- integrationId=${integration.integrationId}; label=${label}; baseUrl=${baseUrl}`)
+  }
+}
+
+export function appendPosthogIntegrationLines(
+  lines: string[],
+  posthogIntegrations: Options['posthogIntegrations'],
+  teamId: string,
+) {
+  if (posthogIntegrations.length === 0) return
+  lines.push('', 'PostHog integrations:')
+  for (const integration of posthogIntegrations) {
+    const projects = integration.projects
+      .map((project) => `${String(project.id)}:${safePromptField(project.name)}`)
+      .join(', ')
+
+    lines.push(
+      `- integrationId=${integration.integrationId}; label=${safePromptField(integration.label)}; host=${safePromptField(withoutUrlSecrets(integration.apiBaseUrl))}; projects=[${projects}]; setupCommand="bash skills/posthog/scripts/setup-credentials.sh ${teamId} ${integration.integrationId} && source ~/.mexerica/skills/posthog.env"`,
+    )
+  }
+}
+
+export function appendFigmaIntegrationLines(
+  lines: string[],
+  figmaIntegrations: Options['figmaIntegrations'] = [],
+  teamId: string,
+) {
+  if (figmaIntegrations.length === 0) return
+  lines.push('', `Figma integrations (reads and comments, via ${PLUGINS_BRAND_NAME}):`)
+  for (const integration of figmaIntegrations) {
+    lines.push(
+      `- integrationId=${integration.integrationId}; label=${safePromptField(integration.label)}; handle=${safePromptField(integration.handle)}; executeCommand="bash skills/figma/scripts/composio.sh ${teamId} ${integration.integrationId} TOOL"; use the figma skill to read files, nodes, rendered images and comments, and to comment or react as the authorizing member — post only the comments the user asked for, and nothing here can edit the design itself. Never print credentials.`,
+    )
+  }
+}
+
+export function appendSupabaseIntegrationLines(
+  lines: string[],
+  supabaseIntegrations: Options['supabaseIntegrations'] = [],
+  teamId: string,
+) {
+  if (supabaseIntegrations.length === 0) return
+  lines.push('', `Supabase integrations (read-only, via ${PLUGINS_BRAND_NAME}):`)
+  for (const integration of supabaseIntegrations) {
+    lines.push(
+      `- integrationId=${integration.integrationId}; label=${safePromptField(integration.label)}; handle=${safePromptField(integration.handle)}; executeCommand="bash skills/supabase/scripts/composio.sh ${teamId} ${integration.integrationId} TOOL"; use the supabase skill to read files, nodes, rendered images and comments. Never print credentials.`,
+    )
+  }
+}
+
+export function appendVercelIntegrationLines(
+  lines: string[],
+  vercelIntegrations: Options['vercelIntegrations'] = [],
+  teamId: string,
+) {
+  if (vercelIntegrations.length === 0) return
+  lines.push('', `Vercel integrations (read-only, via ${PLUGINS_BRAND_NAME}):`)
+  for (const integration of vercelIntegrations) {
+    lines.push(
+      `- integrationId=${integration.integrationId}; label=${safePromptField(integration.label)}; handle=${safePromptField(integration.handle)}; executeCommand="bash skills/vercel/scripts/composio.sh ${teamId} ${integration.integrationId} TOOL"; use the vercel skill to read files, nodes, rendered images and comments. Never print credentials.`,
+    )
+  }
+}
+
+export function appendCanvaIntegrationLines(
+  lines: string[],
+  canvaIntegrations: Options['canvaIntegrations'] = [],
+  teamId: string,
+) {
+  if (canvaIntegrations.length === 0) return
+  lines.push('', 'Canva integrations (read and write, via Composio):')
+  for (const integration of canvaIntegrations) {
+    lines.push(
+      `- integrationId=${integration.integrationId}; label=${safePromptField(integration.label)}; handle=${safePromptField(integration.handle)}; executeCommand="bash skills/canva/scripts/composio.sh ${teamId} ${integration.integrationId} TOOL"; use the canva skill to work with designs, folders, assets, comments, exports and imports. The grant includes write access: say what a call will change before making it. Never print credentials.`,
+    )
+  }
+}
+
+export function appendPlaudAccountLines(
+  lines: string[],
+  plaudAccounts: Options['plaudAccounts'],
+  teamId: string,
+) {
+  if (plaudAccounts.length === 0) return
+  lines.push('', 'Plaud accounts:')
+  for (const account of plaudAccounts) {
+    lines.push(
+      `- bindingId=${account.bindingId}; label=${safePromptField(account.label)}; setupCommand="bash skills/plaud/scripts/setup-credentials.sh ${teamId} ${account.bindingId} && source ~/.mexerica/skills/plaud.env"`,
+    )
+  }
+}

@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The phone's own runtime reconnects as soon as a network is back (#6328). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".NuphosApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/app_icon_b2"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/app_icon_b2"
+        android:enableOnBackInvokedCallback="true"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Nuphos"
+        android:usesCleartextTraffic="false"
+        tools:targetApi="36">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Nuphos">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${mexericaScheme}" android:host="open" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="web.mexerica.app"
+                    android:pathAdvancedPattern="/teams/[a-fA-F0-9]{24}/agent/[A-Za-z0-9][A-Za-z0-9_-]{0,127}/{0,1}" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="google-callback"
+                    android:scheme="${mexericaScheme}" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${mexericaScheme}" android:host="linear-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="jira-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="asana-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="trello-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="figma-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="supabase-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="vercel-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="canva-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="plaud-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="sentry-callback" />
+                <data android:scheme="${mexericaScheme}" android:host="github-callback" />
+            </intent-filter>
+            <!-- The member's own account (Gmail, Google Drive, Google Calendar) returns here; see PersonalCredentialFlow.kt. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${mexericaScheme}" android:host="personal-credential" />
+                <data android:scheme="${mexericaScheme}" android:host="composio-connection" />
+                <data android:scheme="${mexericaScheme}" android:host="official-mcp-callback" />
+            </intent-filter>
+        </activity>
+        <!-- The launcher entry, one per app icon (Account > App icon); exactly one is enabled. -->
+        <activity-alias
+            android:name=".IconA"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconB1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_b1"
+            android:roundIcon="@mipmap/app_icon_b1"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconB2"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_b2"
+            android:roundIcon="@mipmap/app_icon_b2"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconB3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_b3"
+            android:roundIcon="@mipmap/app_icon_b3"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconC1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_c1"
+            android:roundIcon="@mipmap/app_icon_c1"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconC2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_c2"
+            android:roundIcon="@mipmap/app_icon_c2"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconC3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_c3"
+            android:roundIcon="@mipmap/app_icon_c3"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconD1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_d1"
+            android:roundIcon="@mipmap/app_icon_d1"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconD2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_d2"
+            android:roundIcon="@mipmap/app_icon_d2"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconD3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_d3"
+            android:roundIcon="@mipmap/app_icon_d3"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconE1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_e1"
+            android:roundIcon="@mipmap/app_icon_e1"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconE2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_e2"
+            android:roundIcon="@mipmap/app_icon_e2"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconE3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_e3"
+            android:roundIcon="@mipmap/app_icon_e3"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconF1"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_f1"
+            android:roundIcon="@mipmap/app_icon_f1"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconF2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_f2"
+            android:roundIcon="@mipmap/app_icon_f2"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconF3"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/app_icon_f3"
+            android:roundIcon="@mipmap/app_icon_f3"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share targets are read only from launcher entries; each icon alias carries them (#5751). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <provider
+            android:name=".ui.chat.ImageExportProvider"
+            android:authorities="${applicationId}.imageexports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/image_export_paths" />
+        </provider>
+        <provider
+            android:name=".mexerica.camera.CameraShotProvider"
+            android:authorities="${applicationId}.camerashot"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mexerica_camera_paths" />
+        </provider>
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <receiver android:name=".notifications.NotificationReplyReceiver" android:exported="false" />
+        <!-- Bot widgets on the home screen (#5803); they read only the app's snapshot. -->
+        <receiver android:name=".widget.BotWidgetReceiver" android:exported="false" android:label="@string/widget_bot_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bot_info" />
+        </receiver>
+        <receiver android:name=".widget.BotsWidgetReceiver" android:exported="false" android:label="@string/widget_bots_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bots_info" />
+        </receiver>
+        <activity
+            android:name=".widget.BotWidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Nuphos">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <service android:name=".notifications.NuphosMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+    </application>
+</manifest>

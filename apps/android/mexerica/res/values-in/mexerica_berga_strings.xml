@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Berga on the Bots list (MEP-657). Same words as Desktop. -->
+<resources>
+    <string name="mexerica_berga_needs_computer">Perlu komputer untuk mengobrol</string>
+    <string name="mexerica_berga_delegates">Mendelegasikan pekerjaan ke Bot Anda</string>
+    <string name="mexerica_berga_chat">Chat dengan Berga</string>
+    <string name="mexerica_berga_handoff_approved">Penyerahan disetujui</string>
+    <string name="mexerica_berga_bot_created">Bot dibuat</string>
+    <string name="mexerica_berga_create_title">Buat %1$s?</string>
+    <string name="mexerica_berga_create_body">Bot dibuat tanpa koneksi. Nanti Anda memilih apa yang boleh diaksesnya, di pengaturannya.</string>
+    <string name="mexerica_berga_cancel">Batal</string>
+    <string name="mexerica_berga_create_bot">Buat Bot</string>
+    <string name="mexerica_berga_needs_computer_title">Berga membutuhkan komputer</string>
+    <string name="mexerica_berga_open_failed">Tidak dapat membuka Berga</string>
+    <string name="mexerica_berga_answer_failed">Tidak dapat menjawab usulan</string>
+    <string name="mexerica_berga_ok">OK</string>
+    <string name="mexerica_berga_proposals">Usulan</string>
+    <string name="mexerica_berga_handoff_kind">Penyerahan antar-Bot</string>
+    <string name="mexerica_berga_specialist_kind">Spesialis baru</string>
+    <string name="mexerica_berga_pass_to">Serahkan ke %1$s</string>
+    <string name="mexerica_berga_approve_handoff">Setujui penyerahan</string>
+    <string name="mexerica_berga_create_without">Buat tanpa koneksi</string>
+    <string name="mexerica_berga_not_now">Nanti saja</string>
+    <string name="mexerica_berga_open_origin">Buka percakapan asal</string>
+    <string name="mexerica_berga_needs_you">Butuh Anda</string>
+    <string name="mexerica_berga_untitled">Tanpa judul</string>
+    <string name="mexerica_berga_open">Buka</string>
+    <plurals name="mexerica_berga_waiting">
+        <item quantity="other">%1$d permintaan menunggu keputusan Anda</item>
+    </plurals>
+    <string name="mexerica_berga_orders">Permintaan</string>
+    <string name="mexerica_berga_delegated">Permintaan yang didelegasikan</string>
+    <string name="mexerica_berga_permissions">Langkah selanjutnya menggunakan izin setiap Bot saat ini. Melanjutkan tidak menyetujui tindakan apa pun.</string>
+    <string name="mexerica_berga_final">Pembatalan bersifat permanen. Pekerjaan yang selesai tetap tersimpan.</string>
+    <string name="mexerica_berga_progress">Sedang berlangsung</string>
+    <string name="mexerica_berga_pausing">Menjeda</string>
+    <string name="mexerica_berga_paused">Dijeda</string>
+    <string name="mexerica_berga_steps">Langkah</string>
+    <string name="mexerica_berga_pending">Tertunda</string>
+    <string name="mexerica_berga_starting">Memulai</string>
+    <string name="mexerica_berga_running">Berjalan</string>
+    <string name="mexerica_berga_waiting_step">Menunggu</string>
+    <string name="mexerica_berga_uncertain">Status perlu dikonfirmasi</string>
+    <string name="mexerica_berga_hold">Langkah berikutnya dijeda. Langkah yang telah dikirim dapat berlanjut.</string>
+    <string name="mexerica_berga_saved">Progres disimpan.</string>
+    <string name="mexerica_berga_result">Lanjutkan untuk menerima hasil.</string>
+    <string name="mexerica_berga_sent">Semua langkah sudah dikirim.</string>
+    <string name="mexerica_berga_pause">Jeda langkah berikutnya</string>
+    <string name="mexerica_berga_resume">Lanjutkan permintaan</string>
+    <string name="mexerica_berga_stop">Batalkan permintaan</string>
+    <string name="mexerica_berga_back">Kembali</string>
+    <string name="mexerica_berga_update_failed">Permintaan gagal diperbarui</string>
+    <string name="mexerica_berga_full">Tidak ada slot. Permintaan tetap dijeda. Coba lagi nanti.</string>
+</resources>

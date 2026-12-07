@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_computer_alerts">電腦通知</string>
+    <string name="computer_notifications_intro_title">選擇需要關注的電腦</string>
+    <string name="computer_notifications_intro">只關注你需要的電腦，其他電腦不會傳送通知。</string>
+    <string name="computer_notifications_empty">此團隊中沒有電腦。</string>
+    <string name="computer_notifications_help">預設關閉。所選電腦離線滿 2 分鐘及重新連線時會通知你。僅影響你的帳號。</string>
+    <string name="computer_notifications_online">線上</string>
+    <string name="computer_notifications_offline">離線</string>
+    <string name="account_notifications">通知</string>
+    <string name="computer_notifications_load_failed">無法載入電腦。</string>
+    <string name="computer_access_title">存取電腦</string>
+    <string name="computer_access_intro_title">Bot 不必詢問就能做什麼</string>
+    <string name="computer_access_intro">預設在你自己電腦上開啟，在團隊電腦上關閉。你在這裡開啟的事項，Bot 會在你不在時自行處理；關閉的事項會先在聊天中詢問，沒有你的回答就不會執行。</string>
+    <string name="computer_access_empty">這個團隊裡沒有你管理的電腦。</string>
+    <string name="computer_access_help">當你用手機接管電腦螢幕時，Bot 會暫停。停止一輪對話會立即切斷它在這台電腦上的存取。</string>
+    <string name="computer_access_screen">查看螢幕</string>
+    <string name="computer_access_screen_body">Bot 可以查看這個螢幕上的內容並讀取視窗。截圖可能會把螢幕上的內容帶回聊天。</string>
+    <string name="computer_access_apps">開啟並使用應用程式</string>
+    <string name="computer_access_apps_body">Bot 可以在這台電腦的應用程式中點擊和輸入。它可以在開啟的內容中代表你操作。</string>
+    <string name="computer_access_terminal">使用終端機</string>
+    <string name="computer_access_terminal_body">Bot 可以在這台電腦的終端機中執行命令。命令可以讀取、變更或刪除檔案。</string>
+    <string name="computer_access_load_failed">無法載入電腦。</string>
+    <string name="account_computer_access">存取電腦</string>
+</resources>

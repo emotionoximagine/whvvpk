@@ -1,0 +1,330 @@
+/* eslint-disable max-lines -- the file was at the limit; the move files types (MEP-1353) add their lines. */
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import type { ConversationLifecycle } from '../mexerica/conversation-lifecycle/contract.ts'
+import type { AgentCredentialAccess } from './agent-credential-types.ts'
+import type { AgentDecisionCardState, AgentInputRequest } from './agent-input-request.ts'
+import type { AgentFace, ChannelFace } from './channel-face'
+import type {
+  AgentChannelPost,
+  AgentMessageMention,
+  AgentMessageModelHint,
+  AgentMessageReply,
+} from './mention-types.ts'
+import type { AgentMessageReaction } from './reaction-types.ts'
+import type { SessionResource } from './session-resource-types'
+import type { AgentProvider } from '../types/runtime.ts'
+
+export type {
+  AgentMessageMention,
+  AgentMessageModelHint,
+  AgentMessageReply,
+  ChannelMention,
+} from './mention-types.ts'
+export type { AgentInputRequest, AgentMessageReaction }
+
+/** Someone on a conversation: its owner, or a teammate who joined it. */
+export type AgentConversationPerson = {
+  id: string
+  name: string
+  email: string
+  avatarURL?: string
+  /** Former team member (removed, or account deleted) — render dimmed with a "Deactivated" tag. */
+  deactivated?: boolean
+  /** Mexerica: the account was deleted and anonymized; shown as "Removed person". */
+  removed?: true
+}
+
+/** Who in the team may open a session without an invite; only a chat offers 'reply'. */
+export type GeneralAccess = 'none' | 'view' | 'reply'
+/** Mexerica (MEP-1353): the conversation's own files and whether they can follow it. */
+export type ConversationMoveFilesCheck =
+  | {
+      count: number
+      bytes: number
+      overLimit?: 'files' | 'file_size' | 'total' | 'path'
+    }
+  | { unavailable: 'unsupported' | 'offline' }
+
+export type ConversationMoveFilesStatus =
+  'staging' | 'importing' | 'done' | 'partial' | 'failed' | 'expired' | 'superseded'
+
+export type ConversationMoveFilesSummary = {
+  moveId: string
+  count: number
+  bytes: number
+  status: ConversationMoveFilesStatus
+}
+
+export type ConversationMoveFilesStatusView = ConversationMoveFilesSummary & {
+  delivered: number
+  failed: number
+}
+
+/** Who would lose reply if the session moved to a runtime: they cannot use its computer. */
+export type ConversationMoveCheck = {
+  computer: { deviceId: string; label: string } | null
+  losing: { id: string; name: string }[]
+  /** The mover owns or manages that computer, so confirming gives them use of it. */
+  canGrant: boolean
+  /** Mexerica (MEP-1353): absent on old servers and for conversations with a project. */
+  files?: ConversationMoveFilesCheck
+  filesDestination?: 'ok' | 'unsupported'
+}
+
+/** A participant replies while they may use the computer the session runs on; else they read. */
+export type ConversationAccess = 'owner' | 'reply' | 'view'
+
+export type AgentConversationParticipant = AgentConversationPerson & {
+  isOwner: boolean
+  role: ConversationAccess | null
+  /** Set on a channel's agent, which the Share card lists among its people. */
+  agent?: AgentFace
+}
+
+export type { AgentFace, BotPresence, ChannelAgent, ChannelFace } from './channel-face'
+
+export type AgentConversation = AgentDecisionCardState & {
+  externalBotDirect?: true
+  externalBotPrivateRoom?: true
+  /** Answered questions whose agent has not run the answer yet, with the line their card shows. */
+  waitingAnswers?: { requestId: string; note: string }[]
+  /** A channel: a place where people and agents talk. It runs no agent of its own. */
+  kind?: 'channel'
+  external?: 'slack'
+  /** Started as a group chat: never a Bot's 1:1 chat, even with one Bot in it. */
+  group?: true
+  groupPhoto?: string
+  faces?: ChannelFace[]
+  agentSessionIds?: string[]
+  runtimeState?: import('../lib/runtimeExecution').RuntimeExecution
+  linkedResources?: SessionResource[]
+  sessionId: string
+  teamId?: string
+  title: string
+  /** Picked bot avatar, e.g. `05-rembrandt`. Absent: the one its sessionId selects. */
+  avatar?: string
+  /** The tint a Bot's face sits on, e.g. `sky`. Absent: none. */
+  avatarBackground?: string
+  instructions?: string
+  firstMessage: string
+  messageCount: number
+  tokenUsage?: AgentTokenUsageSummary
+  /** Stable, server-normalized creation origin plus any linked Slack surface. */
+  activitySource?: AgentConversationActivitySource
+  /** Trigger-run conversations appear only in the trigger's history. */
+  triggerRun?: AgentConversationTriggerRun
+  isOwner?: boolean
+  readOnly?: boolean
+  /** The owner: may change the runtime and credentials. */
+  canManage?: boolean
+  /** May archive it: the owner for everyone, a participant in a Task for themselves alone. */
+  canArchive?: boolean
+  berga?: boolean
+  owner?: AgentConversationPerson
+  credentialAccess?: AgentCredentialAccess
+  /** A Task under a Bot: the conversation whose credentials and computers it uses. */
+  credentialSource?: { sessionId: string }
+  transcriptUpdatedAt?: string
+  createdAt: string
+  lastActiveAt: string
+  /** Owner-set archive marker; conversation stays intact and listable. */
+  archivedAt?: string
+  /** Per-viewer lifecycle (MEP-1385); absent from an older server, which is the feature announcement. */
+  lifecycle?: ConversationLifecycle
+  /** The conversation that opened this one as a thread; the sidebar nests it there. */
+  parentSessionId?: string
+  /** Mexerica (MEP-902): structured progress checkpoint written by the session's agent. */
+  checkpoint?: {
+    status: 'working' | 'waiting' | 'blocked' | 'done'
+    summary: string
+    updatedAt: string
+  }
+  workspace?: { kind: 'folder'; path: string; runtimeId: string } // Its project folder
+  /** This viewer gets its push notifications. Absent from a backend that predates watching. */
+  watching?: boolean
+  claudeCodeRuntimeAttached?: boolean // Long-lived Claude Code runtime session
+  agentRuntime?: AgentProvider
+  runtimeId?: string
+  runtimeLabel?: string
+  engineReturnRuntimeId?: string
+  /** A reply running right now, on any client. */
+  activeRun?: { streamId: string; startedAt: string | null } | null
+  /** Owner-only: assistant turn boundaries so far, and how many were read on any device. */
+  activitySeq?: number
+  readSeq?: number
+  readMarkVersion?: number
+  unreadFromMessageId?: string
+  canMarkUnread?: true
+  /** Every open question, oldest first; Desktop resolves each by id after a reply or dismissal. */
+  inputRequests?: AgentInputRequest[]
+  botOnboarding?: 'pending' | 'active' | 'completed' | 'started'
+  /** Someone asked who can sign this conversation's agent in; their message waits for it. */
+  signInRequest?: AgentSignInRequest
+  /** The newest message, for the row's preview: raw markdown cut short, empty for files only.
+   *  `from` names its sender in a group chat, unless it was the viewer; `mine`: the viewer sent it. */
+  lastMessage?: { text: string; from?: string; mine?: true }
+}
+
+export type AgentSignInRequest = {
+  runtimeId: string
+  requesterId: string
+  requesterName: string
+  askedUserIds: string[]
+  askedName: string
+  askedAt: string
+}
+
+export type AgentConversationActivitySource = {
+  origin: 'nuphos' | 'slack' | 'trigger' | 'mcp' | 'unknown'
+  linkedSlackThread: boolean
+}
+
+/** How a trigger fired, recorded per run so a schedule, a provider webhook and
+ *  a Run-now press are distinguishable in the Trigger's run list. */
+export type AgentTriggerRunKind = 'scheduled' | 'webhook' | 'event' | 'manual'
+
+export type AgentConversationTriggerRun = {
+  id: string
+  kind?: AgentTriggerRunKind
+}
+
+export type AgentTokenUsageSummary = {
+  inputTokens?: number
+  outputTokens?: number
+  reasoningTokens?: number
+  totalTokens?: number
+  cachedInputTokens?: number
+  /** Cache-WRITE tokens: a subset of inputTokens billed at a premium
+   *  (1.25x input). Absent on conversations recorded before cache-write
+   *  accounting shipped. */
+  cacheWriteTokens?: number
+  recordCount: number
+  modelCallCount: number
+  toolCallCount: number
+  providers: AgentTokenUsageProviderTotal[]
+  costUsd?: number
+  lastRecordedAt?: string
+}
+
+export type AgentTokenUsageProviderTotal = {
+  provider: string
+  modelId: string
+  inputTokens?: number
+  outputTokens?: number
+  reasoningTokens?: number
+  totalTokens?: number
+  cachedInputTokens?: number
+  cacheWriteTokens?: number
+  recordCount: number
+  costUsd?: number
+}
+
+export type AgentSlackThread = {
+  workspaceId: string
+  channelId: string
+  threadTs: string
+  url: string | null
+}
+
+export type {
+  AgentConversationCredentialsResponse,
+  AgentCredentialAccess,
+  AgentCredentialOptions,
+  AgentCredentialSelection,
+} from './agent-credential-types.ts'
+
+export type AgentActiveRun = {
+  streamId: string
+  startedAt: string | null
+}
+
+export type AgentMessageMetadata = {
+  version: 1
+  sender: {
+    type: 'user' | 'agent' | 'system'
+    id: string
+    displayName: string
+    avatarURL?: string
+    agentRuntime?: AgentProvider
+    /** An agent token's message: the user it acts for. */
+    onBehalfOf?: { id: string; displayName: string; removed?: true }
+    /** Mexerica: the person's account was deleted; the name is the app's own label. */
+    removed?: true
+  }
+  source: 'nuphos' | 'slack' | 'discord' | 'lark' | 'whatsapp' | 'agent.thread' | 'agent.resource'
+  sentAt: string
+  /** The session an agent.thread message came from. */
+  sourceSessionId?: string
+  /** The message this one replies to. */
+  replyTo?: AgentMessageReply
+  /** A person's answer to question card `requestId`, posted for them; `answeredIn` if in the Inbox. */
+  requestId?: string
+  answeredIn?: 'inbox'
+  answeredCard?: { body?: string; options: string[][]; bergaSaidAt?: string }
+  /** A Discord author with no verified Nuphos identity; the name is theirs to choose. */
+  unattested?: true
+  /** Teammates it @mentions, as the server resolved them. */
+  mentions?: AgentMessageMention[]
+  /** Mexerica: the model the person asked for this request's subtasks (MEP-1380). */
+  modelHint?: AgentMessageModelHint
+  /** A channel's wake notice: the newest post it brought. */
+  channelPost?: AgentChannelPost
+  /** Triggers a Bot was set up with, created paused. */
+  createdTriggers?: { id: string; name: string }[]
+  /** Mexerica: posted by a public Bot brought in without its owner (MEP-1555). */
+  guest?: true
+  /** Mexerica: the Bot started this on its own, and why (MEP-1769). */
+  initiative?: { reason: string }
+}
+
+export type AgentPersistedMessage = {
+  metadata?: AgentMessageMetadata
+  id: string
+  role: 'user' | 'assistant'
+  parts: unknown[]
+  turnOrigin?: 'autonomous'
+  turnKind?: 'plan-approval'
+  stoppedByUser?: boolean
+  /** First persisted at turn start for a user message, or turn end for an assistant message. */
+  createdAt?: string
+  /** Viewer's stored reaction to this assistant message. */
+  feedback?: 'up' | 'down'
+  /** Emoji reactions, grouped by emoji in first-seen order. Apart from `feedback`. */
+  reactions?: AgentMessageReaction[]
+}
+
+export type {
+  AgentTimelineEvent,
+  AgentTimelinePerson,
+  AgentTimelineRuntime,
+} from './agent-timeline-types'
+
+export type AgentConversationDetail = AgentConversation &
+  import('../../shared/mexerica/rewind').RewindFields & {
+    messages: AgentPersistedMessage[]
+    /** Absolute transcript index of messages[0]; > 0 when fetched with `tail` and earlier
+     *  messages exist (page backwards with agentGetConversationMessages). */
+    messagesFirstIndex?: number
+    runtimeState?: import('../lib/runtimeExecution').RuntimeExecution
+    transcriptUpdatedAt?: string | null
+    activeRun?: AgentActiveRun | null
+    slackThread?: AgentSlackThread | null
+    timelineEvents?: import('./agent-timeline-types').AgentTimelineEvent[]
+    /** The runtime's guess at the next prompt, offered in the composer. */
+    promptSuggestion?: string | null
+    nextPrompt?: import('../../shared/mexerica/next-prompt').NextPromptCapability
+    /** A chat the backend asks this Bot's questions in, for its owner: they show here. */
+    questionsBotId?: string
+  }
+
+export type AgentConversationMessagesPage = {
+  messages: AgentPersistedMessage[]
+  firstIndex: number
+}
+
+export type AgentConversationsPage = {
+  conversations: AgentConversation[]
+  nextCursor: string | null
+  hasMore: boolean
+  archivedStorage?: Record<string, { bytes: number; partial: boolean }>
+}

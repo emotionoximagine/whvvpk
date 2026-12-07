@@ -1,0 +1,26 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+{{- /* Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE. */ -}}
+Mexerica backend: {{ include "nuphos.backendUrl" . }}
+
+1. Wait for the backend to become ready:
+     kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "nuphos.fullname" . }}-backend
+
+2. Create the first user and team (it also prints their sign-in code and the
+   ATLAS_ADMIN_TEAM_ID line for backend.extraEnv):
+     kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "nuphos.fullname" . }}-backend -- nuphos-admin bootstrap --email <you@example.com> --team <name>
+
+   In Mexerica Desktop, choose "Self-hosted? Set API endpoint", enter the URL
+
+   {{ include "nuphos.backendUrl" . }}
+
+   then "Continue with email" with that address and the printed code.
+{{- if .Values.runtime.enabled }}
+
+3. Join the runtime to your team as a computer. Print a one-time token for the team id
+   from step 2, then store it (the runtime keeps its own credential after joining, so
+   keep the value set):
+     kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "nuphos.fullname" . }}-backend -- nuphos-admin join-token --team <team-id> --label k8s-runtime
+     helm upgrade {{ .Release.Name }} <chart> -n {{ .Release.Namespace }} --reuse-values --set secrets.runtimeJoinToken=<nbj_...>
+
+   It then appears under Settings > Computers; sign in to Claude from there.
+{{- end }}

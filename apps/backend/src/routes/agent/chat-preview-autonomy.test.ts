@@ -1,0 +1,275 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { noReservedBots, useReservedBoundary } from '@/lib/test/doubles/reserved-boundary'
+import { beforeEach, expect, test } from 'bun:test'
+
+import { mintPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
+import { useDb } from '@/lib/test/doubles/db'
+import { useRedis } from '@/lib/test/doubles/redis'
+import { useFakeRuntimeRequests } from '@/lib/test/doubles/runtime-request-store'
+import { portabilityDb } from '@/lib/test/runtime-portability-db'
+import { readPermissions } from '@/mexerica/berga/autonomy-read'
+
+import type { PreviewChatTurnArgs, PreviewRunState } from './chat-preview-run'
+import type { PreviewWait } from '@/lib/claude-code-preview/decision-waiter'
+import type {
+  OpenAbPermissionHandler,
+  OpenAbPermissionOutcome,
+} from '@/lib/claude-code-preview/openab-acp-session'
+
+useReservedBoundary(noReservedBots)
+
+const memory = portabilityDb()
+
+useDb({ db: () => memory })
+useRedis({ redisEnabled: () => false, withRedis: () => Promise.resolve(null) })
+useFakeRuntimeRequests()
+
+const { ownerReadTurn } = await import('./chat-preview-permission')
+const { answerPermissionRequest } = await import('@/lib/claude-code-preview/openab-acp-permission')
+const { handleOpenAbPermissionRequest } =
+  await import('@/lib/claude-code-preview/openab-permission-bridge')
+const { registerPreviewWait } = await import('@/lib/claude-code-preview/decision-waiter')
+
+const owner = { teamId: 'team', userId: 'owner', sessionId: 'chat' }
+const name = 'mcp__nuphos-tools__berga_overview'
+const call = { toolCallId: 'call', kind: 'other', status: 'pending', title: name, name }
+const once = { optionId: 'allow-once', kind: 'allow_once', name: 'Yes' }
+const always = { optionId: 'allow-with-updates', kind: 'allow_always', name: 'Always' }
+const selected = { outcome: { outcome: 'selected', optionId: once.optionId } } as const
+const token = await mintPreviewMcpToken({
+  ...owner,
+  apiOrigin: 'https://test',
+  humanTurn: true,
+  coordinationOnly: true,
+})
+const mount = {
+  name: 'nuphos-tools',
+  type: 'http' as const,
+  url: 'https://test/agent-sessions/chat/teams/team/mcp-tools?tools=hash',
+  headers: [{ name: 'Authorization', value: `Bearer ${token}` }],
+}
+const run = {
+  userId: 'owner',
+  streamId: 'stream',
+  channelIds: [] as string[],
+  trace: { route: '/agent/chat', requestId: 'turn' },
+}
+const state = { current: () => run } as unknown as PreviewRunState
+const args = {
+  ...owner,
+  run,
+  signedIn: true,
+  humanTurn: true,
+  actorUserId: 'owner',
+  origin: 'user',
+  messages: [{ role: 'user', id: 'message' }],
+  endpoint: { provider: 'claude-code' },
+} as unknown as PreviewChatTurnArgs & { signedIn: boolean }
+
+beforeEach(() => {
+  memory.rows('agent_conversations').splice(0, Infinity, {
+    ...owner,
+    generalAccess: 'none',
+    claudeCodePreview: { openabSessionId: 'runtime' },
+    claudeCodePreviewContext: {
+      activeTurnKey: 'turn',
+      activeTurnOrigin: 'user',
+      ownerRequestId: 'message',
+    },
+  })
+})
+
+function fixture(renames?: () => Promise<boolean>) {
+  const layers: unknown[] = []
+  const turn = ownerReadTurn(args, [mount], state)
+  const waits: PreviewWait[] = []
+
+  if (!turn) throw new Error('Missing turn')
+  const reads = readPermissions(turn, renames)
+
+  async function ask(fields: Record<string, unknown> = {}, mode = '', options = [always, once]) {
+    const sent: OpenAbPermissionOutcome[] = []
+    const sessionId = 'runtime'
+    const onPermissionRequest: OpenAbPermissionHandler = (request) =>
+      handleOpenAbPermissionRequest(
+        {
+          userId: 'owner',
+          conversationOwnerUserId: 'owner',
+          conversationId: 'chat',
+          request,
+          reads,
+          run: {
+            ...run,
+            ...(mode === 'headless' ? { deadlineAt: 1 } : {}),
+            ...(mode === 'shared' ? { channelIds: ['channel'] } : {}),
+          },
+          emit: (frame) => {
+            if (frame.type === 'authorization-decision') layers.push(frame.layer)
+          },
+          handleTool: () => null,
+        },
+        {
+          getSessionBypass: () => Promise.resolve(mode === 'bypass'),
+          refuseExecution: () => Promise.resolve(mode === 'refused'),
+          registerWait: async (input) => {
+            const wait = await registerPreviewWait(input)
+
+            waits.push(wait)
+
+            return wait
+          },
+          hasPendingMessages: () => Promise.resolve(false),
+          awaitDecision: () => Promise.resolve({ timedOut: true as const }),
+        },
+      )
+
+    await answerPermissionRequest({
+      params: { sessionId, toolCall: { ...call, rawInput: {}, ...fields }, options },
+      targets: [{ sessionId, onPermissionRequest }],
+      send: (result) => sent.push(result),
+    })
+
+    return sent[0]
+  }
+
+  return { ask, layers, waits }
+}
+
+const tool = (name: string, rawInput: unknown) => {
+  const id = `mcp__nuphos-tools__${name}`
+
+  return { toolCallId: name, name: id, title: id, rawInput }
+}
+
+test('only an app turn with the internal mount can use the native Claude request', () => {
+  for (const change of [
+    { signedIn: false },
+    { origin: 'trigger' },
+    { resume: {} },
+    { actorUserId: 'other' },
+    { endpoint: { provider: 'codex' } },
+  ]) {
+    expect(ownerReadTurn({ ...args, ...change } as typeof args, [mount], state)).toBeUndefined()
+  }
+  expect(ownerReadTurn(args, [], state)).toBeUndefined()
+  expect(ownerReadTurn(args, [mount, mount], state)).toBeUndefined()
+  const foreign = { ...mount, url: mount.url.replace('test', 'other') }
+
+  expect(ownerReadTurn(args, [foreign], state)).toBeUndefined()
+})
+
+test('reading the Tower and the person’s own areas never shows a card, with or without a label', async () => {
+  const { ask, layers, waits } = fixture()
+
+  for (const fields of [
+    {},
+    { toolCallId: 'labelled', rawInput: { label: 'Conferir Bots' } },
+    tool('berga_directory', { label: 'Bots' }),
+    tool('list_agent_runtimes', { label: 'Agentes' }),
+    tool('berga_tower', { label: 'Torre', status: 'attention' }),
+    {
+      ...tool('berga_tower', { cursor: '2026-12-17T10:00:00.000Z_0123456789abcdef01234567' }),
+      toolCallId: 'tower-next',
+    },
+    tool('personal_tasks_list', { label: 'Tarefas de hoje' }),
+    tool('personal_task_create', { title: 'Comprar pão', date: '2026-12-18' }),
+    tool('personal_person_create', { name: 'Ana' }),
+    tool('personal_note_create', { body: 'Ideia' }),
+    tool('personal_person_update', {
+      id: '0b7c3f8e-2d4a-4f6b-9c1e-5a7d9e3b2c10',
+      addNote: 'Fechou desconto de 10%',
+    }),
+    tool('personal_note_update', {
+      id: '0b7c3f8e-2d4a-4f6b-9c1e-5a7d9e3b2c11',
+      append: 'Entrega em janeiro',
+    }),
+    tool('memory_get', { label: 'Memória', scope: 'personal', query: 'café' }),
+    tool('save_memory', { scope: 'personal', text: 'Gosta de café' }),
+  ]) {
+    expect(await ask(fields)).toEqual(selected)
+  }
+  expect(waits).toEqual([])
+  expect(new Set(layers)).toEqual(new Set(['berga_autonomy']))
+  expect(await ask()).not.toEqual(selected)
+})
+
+test('ambiguous calls, nested tools, other tools and unattended runs still ask', async () => {
+  for (const fields of [
+    { name: undefined },
+    { name: 'Bash' },
+    { name: 'mcp__nuphos-tools-other__berga_overview' },
+    { name: 'mcp__nuphos-tools__nuphos_tool', rawInput: { tool: 'berga_overview', arguments: {} } },
+    { kind: 'execute' },
+    { rootTool: true, _meta: { claudeCode: { parentToolUseId: 'parent' } } },
+    { rawInput: undefined },
+    { rawInput: null },
+    { rawInput: [] },
+    { rawInput: { channelId: 'chat' } },
+    { rawInput: { label: 'x', channelId: 'chat' } },
+    tool('berga_delegate', { steps: [] }),
+    tool('create_thread', { title: 'x' }),
+    tool('save_memory', { scope: 'team', text: 'x' }),
+    tool('save_memory', { text: 'x' }),
+    tool('memory_get', {}),
+    tool('memory_get', { query: 'café' }),
+    tool('memory_get', { scope: 'team', query: 'café' }),
+    tool('memory_get', { scope: 'personal', memoryId: 'm1' }),
+    tool('memory_get', { scope: 'personal', query: 'café', memoryId: 'm1' }),
+    tool('personal_task_create', { title: '' }),
+    tool('personal_task_create', { title: 'x', time: '10:00' }),
+    tool('personal_note_create', { body: 'x', owner: 'other' }),
+    tool('personal_person_update', { id: 'not-an-id', addNote: 'x' }),
+    tool('personal_note_update', { id: '0b7c3f8e-2d4a-4f6b-9c1e-5a7d9e3b2c11' }),
+    tool('rename_conversation', { title: 'Vendas' }),
+    tool('berga_tower', { status: 'everything' }),
+    tool('berga_tower', { cursor: 'x', channelId: 'chat' }),
+  ]) {
+    const f = fixture()
+
+    expect(await f.ask(fields)).not.toEqual(selected)
+    expect(f.layers).not.toContain('berga_autonomy')
+  }
+  for (const mode of ['headless', 'shared', 'refused', 'bypass']) {
+    const f = fixture()
+
+    await f.ask({}, mode)
+    expect(f.layers).not.toContain('berga_autonomy')
+  }
+  const f = fixture()
+
+  await f.ask({}, '', [always])
+  await f.ask({ toolCallId: 'other' }, '', [once, once])
+  expect(f.layers).not.toContain('berga_autonomy')
+})
+
+test('Berga renames a conversation without a card only where it can be undone', async () => {
+  const renamed = async (input: unknown, may: boolean) => {
+    const f = fixture(() => Promise.resolve(may))
+
+    await f.ask(tool('rename_conversation', input))
+
+    return f.layers.includes('berga_autonomy')
+  }
+
+  expect(await renamed({ title: 'Vendas', session_id: 'task', label: 'Renomear' }, true)).toBe(true)
+  expect(await renamed({ title: 'Vendas' }, false)).toBe(false)
+  for (const input of [{ title: '' }, { title: 'x', only_if_unnamed: true }, { title: 'x', to: 1 }])
+    expect(await renamed(input, true)).toBe(false)
+})
+
+test('a chat that is no longer private, or a newer turn, asks again', async () => {
+  for (const change of [
+    { generalAccess: 'team' },
+    { participantIds: ['mate'] },
+    { public: true },
+    { claudeCodePreviewContext: { activeTurnKey: 'newer', activeTurnOrigin: 'user' } },
+  ]) {
+    Object.assign(memory.rows('agent_conversations')[0] as object, change)
+    const f = fixture()
+
+    await f.ask(tool('personal_task_create', { title: 'Comprar pão' }))
+    expect(f.layers).not.toContain('berga_autonomy')
+    expect(f.waits).toHaveLength(1)
+  }
+})

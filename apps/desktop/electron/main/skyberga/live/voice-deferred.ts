@@ -1,0 +1,12 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+export function voiceDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((success, failure) => {
+    resolve = success
+    reject = failure
+  })
+
+  return { promise, resolve, reject }
+}

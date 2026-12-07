@@ -1,0 +1,299 @@
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { parseAtlasError } from '../../../api/errors.ts'
+import { t } from '../../../i18n/index.ts'
+import { failureOf, runtimeAllows } from '../../../lib/runtimeExecution.ts'
+import { formatResetsDuration } from '../../../lib/runtimeQuota.ts'
+import { shownRuntimeStateLabel } from '../../../mexerica/chat/runtime-labels.ts'
+import { withServerWait } from '../../../mexerica/computer-wait/queued.ts'
+import { fromServerPreview } from '../../../mexerica/queue/held.ts'
+import { failedReplyCause } from '../../channels/failedReplyReason.ts'
+
+import type { Message, QueuedMessage, Tab } from './model.ts'
+import type { RuntimeExecution } from '../../../lib/runtimeExecution.ts'
+import type { ListedQueued } from '../../../mexerica/computer-wait/queued.ts'
+
+// The session's queue lives on the server. Every message is sent at once; a
+// busy session answers that it is waiting, and the queue strip shows it until
+// its turn starts. This module is the client's view of that queue.
+
+export type SendDraft = {
+  id: string
+  text: string
+  filePaths: string[]
+  turnKind?: Message['turnKind']
+  pendingComputerWait?: boolean
+  completeWait?: (accepted: boolean) => void
+}
+
+const dispatchedDrafts = new Map<string, SendDraft>()
+// Sends made while the tab showed another turn; they must not take its stream.
+const sideSends = new Map<string, string>()
+
+/** Remember what a turn sent, so a queued or refused send can be shown waiting. */
+export function rememberDispatchedDraft(streamId: string, draft: SendDraft): void {
+  if (dispatchedDrafts.size > 200) dispatchedDrafts.clear()
+  dispatchedDrafts.set(streamId, draft)
+}
+
+export function dispatchedDraft(streamId: string): SendDraft | undefined {
+  return dispatchedDrafts.get(streamId)
+}
+
+/** A send from a tab that already shows a running turn. */
+export function rememberSideSend(streamId: string, tabId: string): void {
+  if (sideSends.size > 200) sideSends.clear()
+  sideSends.set(streamId, tabId)
+}
+
+/** The tab a side send belongs to, once; later frames route by the tab's own stream. */
+export function takeSideSend(streamId: string): string | undefined {
+  const tabId = sideSends.get(streamId)
+
+  sideSends.delete(streamId)
+
+  return tabId
+}
+
+// Messages this person took back. A queue read already in flight when they did still
+// lists them, and must not put them back in the strip to be taken back again (a 404).
+// Queue ids are never reused, so remembering them for the app's life is safe.
+const takenBack = new Set<string>()
+
+export function rememberTakenBack(queuedId: string): void {
+  takenBack.add(queuedId)
+}
+
+/** The take-back failed and the message still waits; reads may show it again. */
+export function forgetTakenBack(queuedId: string): void {
+  takenBack.delete(queuedId)
+}
+
+/** Messages still on their way to the server queue; a sync must not drop them. */
+export function sendingDraftIds(): Set<string> {
+  return new Set(
+    [...sideSends.keys()].flatMap((streamId) => dispatchedDrafts.get(streamId)?.id ?? []),
+  )
+}
+
+/**
+ * The strip as the server sees it: this person's waiting messages, in order,
+ * plus the ones still being sent.
+ */
+export function syncQueued(
+  tab: Tab,
+  server: ListedQueued[],
+  held?: { until?: string },
+  runtime?: RuntimeExecution,
+  serverNow?: string,
+): Tab {
+  const sending = sendingDraftIds()
+  const local = new Map((tab.queued ?? []).map((item) => [item.id, item]))
+  const waiting = server
+    .filter((item) => item.mine && !takenBack.has(item.id))
+    .map((item) => {
+      // The server holds it, so it was sent after all (a request that threw can still arrive).
+      const {
+        failed: _failed,
+        deliveryUnconfirmed: _unconfirmed,
+        pendingComputerWait: _pending,
+        ...waits
+      } = local.get(item.id) ??
+      fromServerPreview<QueuedMessage>({ id: item.id, text: item.text, filePaths: [] })
+
+      // Held for an offline computer, or waiting for one to be held (MEP-796).
+      return withServerWait(waits, item, serverNow)
+    })
+  const known = new Set(waiting.map((item) => item.id))
+  const inTranscript = new Set(tab.messages.map((message) => message.id))
+  // What still waits did not run, so it is not in the transcript (#5430). A turn
+  // that took the head keeps it listed until the agent answers, unless the usage
+  // limit holds it; nothing behind the head has started.
+  const waits = new Set((held ? server : server.slice(1)).map((item) => item.id))
+  const stale = tab.messages.some((message) => waits.has(message.id))
+  const snapshot = runtime ?? tab.runtimeState
+  const priorHeld = tab.heldOutcome
+  const heldOutcome =
+    (held && (!tab.queueHeld || priorHeld?.epoch !== snapshot?.epoch)) ||
+    (!priorHeld && (held || tab.queueHeld))
+      ? {
+          epoch: snapshot?.epoch,
+          outcome: outcomeOf(snapshot),
+          refusal: isUsageRefusal(snapshot),
+        }
+      : observeHeldOutcome(priorHeld, snapshot)
+
+  return {
+    ...tab,
+    // A new transcript reads the queue again (useQueueSync), so keep it unless one left.
+    messages: stale ? tab.messages.filter((message) => !waits.has(message.id)) : tab.messages,
+    queueHeld: held,
+    heldOutcome,
+    queued: [
+      ...waiting,
+      ...(tab.queued ?? []).filter(
+        (item) =>
+          (sending.has(item.id) || (item.failed && !inTranscript.has(item.id))) &&
+          !known.has(item.id),
+      ),
+    ],
+  }
+}
+
+const outcomeOf = (runtime?: RuntimeExecution) => JSON.stringify(runtime?.lastOutcome ?? null)
+
+function isUsageRefusal(runtime?: RuntimeExecution): boolean {
+  if (!failureOf(runtime)) return false
+  const outcome = runtime?.lastOutcome as { error?: { message?: unknown } } | undefined
+  const message = outcome?.error?.message
+
+  return (
+    typeof message === 'string' &&
+    (message === 'Out of usage' || failedReplyCause(message) === 'usage_limit')
+  )
+}
+
+export function observeHeldOutcome(
+  held: Tab['heldOutcome'],
+  runtime?: RuntimeExecution,
+): Tab['heldOutcome'] {
+  if (!held || !runtime || runtime.state === 'disconnected') return held
+  if (held.epoch !== runtime.epoch) return undefined
+  const outcome = outcomeOf(runtime)
+
+  if (held.outcome === outcome) return held
+  if (!held.refusal && runtime.lastOutcome == null) return held
+  if (!held.refusal && isUsageRefusal(runtime)) return { ...held, outcome, refusal: true }
+
+  return undefined
+}
+
+/** The strip's status line while the agent's usage limit holds the queue. */
+export function usageHoldNotice(held: { until?: string } | undefined) {
+  if (!held) return null
+  const time = formatResetsDuration(held.until)
+
+  return {
+    status: 'pending' as const,
+    text: time
+      ? t('Out of usage. These run when usage resets in {time}.', { time })
+      : t('Out of usage. These run when usage resets.'),
+  }
+}
+
+/** A runtime that reports it will never accept sends (outdated agent) should not be waited on. */
+export function runtimeMayAcceptLater(snapshot: RuntimeExecution | undefined): boolean {
+  return !snapshot || snapshot.schemaVersion === 2 || snapshot.state === 'disconnected'
+}
+
+/** Why Send is blocked by the runtime itself: it takes nothing now and never will, so no queue. */
+export function runtimeSendRefusal(snapshot: RuntimeExecution | undefined): string | null {
+  if (!snapshot || runtimeMayAcceptLater(snapshot)) return null
+  const takes = (['send', 'steer', 'reply'] as const).some((action) =>
+    runtimeAllows(snapshot, action),
+  )
+
+  return takes ? null : shownRuntimeStateLabel(snapshot)
+}
+
+/** An unsaved fork has no server session to report a runtime state, so its first
+ *  send goes out at once, like a new chat's; sends during that one queue. */
+export function sendsAsNewSession(tab: Pick<Tab, 'unsaved' | 'streaming'>): boolean {
+  return tab.unsaved === true && !tab.streaming
+}
+
+/** Show a message as waiting in the session queue. */
+export function showQueued(tab: Tab, draft: SendDraft): Tab {
+  const queued = (tab.queued ?? []).filter((item) => item.id !== draft.id)
+
+  return { ...tab, queued: [...queued, { ...draft }] }
+}
+
+/**
+ * The server queued this turn's message instead of starting it: it leaves the
+ * transcript for the queue strip, and the tab follows whichever turn runs.
+ */
+export function showTurnQueued(tab: Tab, draft: SendDraft | undefined): Tab {
+  const reset: Tab = {
+    ...tab,
+    streaming: false,
+    streamId: null,
+    streamStartedAt: null,
+    phase: null,
+    autoResumeAttempts: 0,
+    error: null,
+    agentSetupRequired: null,
+  }
+
+  if (!draft) return reset
+
+  return showQueued(
+    { ...reset, messages: reset.messages.filter((message) => message.id !== draft.id) },
+    draft,
+  )
+}
+
+/** A side send started its own turn: the tab follows that stream now. */
+export function adoptSideStream(tab: Tab, streamId: string, draftId: string | undefined): Tab {
+  return {
+    ...tab,
+    streaming: true,
+    connected: false,
+    streamId,
+    attachedStreamId: null,
+    streamStartedAt: Date.now(),
+    phase: null,
+    error: null,
+    queued: tab.queued?.filter((item) => item.id !== draftId),
+  }
+}
+
+/** What still waits: a message whose turn started is in the transcript already. */
+export function waitingMessages(tab: Pick<Tab, 'queued' | 'messages'>): QueuedMessage[] {
+  const started = new Set(tab.messages.map((message) => message.id))
+
+  return (tab.queued ?? []).filter((item) => !started.has(item.id))
+}
+
+/**
+ * Stop is offered whenever something is ahead of this person: the runtime's
+ * turn, this tab's own stream, or whatever their queued messages wait for. After
+ * a dropped runtime connection the runtime can report nothing to cancel while
+ * the other two remain, and Stop is then the only way forward. A queue the
+ * usage limit holds waits for the reset, not for a turn, so it has nothing to stop.
+ */
+export function canStopTurn(
+  tab: Pick<Tab, 'runtimeState' | 'streaming' | 'queued' | 'messages' | 'queueHeld'>,
+): boolean {
+  return (
+    runtimeAllows(tab.runtimeState, 'cancel') ||
+    tab.streaming ||
+    (!tab.queueHeld && waitingMessages(tab).some((item) => !item.failed))
+  )
+}
+
+/** This message swaps places with the one ahead of it in the strip. */
+export function movedUp(tab: Tab, queuedId: string): Tab {
+  const queued = [...(tab.queued ?? [])]
+  const index = queued.findIndex((item) => item.id === queuedId)
+
+  if (index < 1) return tab
+  const ahead = queued[index - 1]!
+
+  queued[index - 1] = queued[index]!
+  queued[index] = ahead
+
+  return { ...tab, queued }
+}
+
+export function failQueued(tab: Tab, queuedId: string, why: unknown, unconfirmed = false): Tab {
+  const failure = { failed: parseAtlasError(why).message, deliveryUnconfirmed: unconfirmed }
+
+  return {
+    ...tab,
+    queued: tab.queued?.map((item) => (item.id === queuedId ? { ...item, ...failure } : item)),
+  }
+}
+
+export function withoutQueued(tab: Tab, queuedId: string): Tab {
+  return { ...tab, queued: tab.queued?.filter((item) => item.id !== queuedId) }
+}

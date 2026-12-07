@@ -1,0 +1,96 @@
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { BrowserWindow } from 'electron'
+
+import * as agent from '../agent'
+import { refreshNoticeSilence } from '../mexerica/notice-silence.ts'
+
+import type {
+  BotImportSelection,
+  BotImportStart,
+  BotImportTarget,
+  StarterBotOptions,
+} from '../../src/api/bot-import-types'
+import type { EntityRef } from '../../src/api/entity-ref-types'
+import type { ChannelReplyPayload } from '../../shared/mexerica/chat-quote'
+import type { IpcMainInvokeEvent } from 'electron'
+
+// Channels: places where people and agents talk.
+export const agentChannelChannels = {
+  'agent:getBotImportStatus': (_e: unknown, target: BotImportTarget, id: string) =>
+    agent.getBotImportStatus(target, id),
+  'agent:previewStarterBot': (_e: unknown, target: BotImportTarget, options: StarterBotOptions) =>
+    agent.previewStarterBot(target, options),
+  'agent:chooseBotImport': (
+    _e: unknown,
+    target: BotImportStart,
+    newCopy?: boolean | string,
+    template?: { id: string; version: string },
+  ) => agent.chooseBotImport(target, newCopy, template),
+  'agent:listBotTemplates': () => agent.listBotTemplates(),
+  'agent:applyBotImport': (
+    _e: unknown,
+    target: BotImportTarget,
+    id: string,
+    selection: BotImportSelection,
+  ) => agent.applyBotImport(target, id, selection),
+  'agent:saveGrokExportSkill': () => agent.saveGrokExportSkill(),
+  'agent:createChannel': (_e: unknown, teamId: string, group?: boolean, title?: string) =>
+    agent.createChannel(teamId, group, title),
+  'agent:createBot': (_e: unknown, teamId: string, bot?: agent.NewBot) =>
+    agent.createBot(teamId, bot),
+  'agent:getTeamDirectory': (_e: unknown, teamId: string) => agent.getTeamDirectory(teamId),
+  'agent:resolveEntityRefs': (_e: unknown, teamId: string, refs: EntityRef[]) =>
+    agent.resolveEntityRefs(teamId, refs),
+  'agent:setBotPublic': (_e: unknown, sessionId: string, teamId: string, isPublic: boolean) =>
+    agent.setBotPublic(sessionId, teamId, isPublic),
+  'agent:listBotGuestChats': (_e: unknown, botId: string, teamId: string) =>
+    agent.listBotGuestChats(botId, teamId),
+  'agent:readBotGuestChat': (_e: unknown, botId: string, chatId: string, teamId: string) =>
+    agent.readBotGuestChat(botId, chatId, teamId),
+  'agent:startBotOnboarding': (_e: unknown, sessionId: string, teamId: string, channelId: string) =>
+    agent.startBotOnboarding(sessionId, teamId, channelId),
+  'agent:makeBot': (_e: unknown, sessionId: string, teamId: string) =>
+    agent.makeBot(sessionId, teamId),
+  'agent:listChannelMentions': (_e: unknown, teamId: string) => agent.listChannelMentions(teamId),
+  'agent:notifyMention': async (
+    e: IpcMainInvokeEvent,
+    args: {
+      messageId: string
+      title: string
+      body: string
+      sessionId: string
+      teamId?: string
+      owner?: string
+    },
+  ) => {
+    const parentWindow = BrowserWindow.fromWebContents(e.sender)
+
+    await refreshNoticeSilence()
+    agent.notifyMention({ ...args, parentWindow })
+  },
+  'agent:listChannelAgents': (_e: unknown, channelId: string, teamId: string) =>
+    agent.listChannelAgents(channelId, teamId),
+  'agent:getBotChatPlan': (_e: unknown, channelId: string, teamId: string) =>
+    agent.getBotChatPlan(channelId, teamId),
+  'agent:getWorkPlan': (_e: unknown, sessionId: string, teamId: string) =>
+    agent.getWorkPlan(sessionId, teamId),
+  'agent:addChannelAgent': (
+    _e: unknown,
+    channelId: string,
+    teamId: string,
+    agentId: string,
+    ownerReadsNoticed?: boolean,
+  ) => agent.addChannelAgent(channelId, teamId, agentId, ownerReadsNoticed === true),
+  'agent:removeChannelAgent': (_e: unknown, channelId: string, teamId: string, agentId: string) =>
+    agent.removeChannelAgent(channelId, teamId, agentId),
+  'agent:postChannelMessage': (
+    _e: unknown,
+    channelId: string,
+    teamId: string,
+    text: string,
+    id: string,
+    upload?: string,
+    mentions?: string[],
+    replyTo?: ChannelReplyPayload,
+  ) => agent.postChannelMessage(channelId, teamId, text, id, upload, mentions, replyTo),
+}

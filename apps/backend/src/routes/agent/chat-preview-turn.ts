@@ -1,0 +1,628 @@
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { randomUUID } from 'node:crypto'
+
+import './chat-preview-autonomous-runs'
+
+import { isAutomationQueueEntry } from '@/lib/agent/automation-input'
+import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
+import { parseMessageMetadata } from '@/lib/agent/message-metadata'
+import { takeSteerSender } from '@/lib/agent/steer-senders'
+import {
+  previewRuntimeObservability,
+  runClaudeCodePreviewPrompt,
+} from '@/lib/claude-code-preview/agent-chat-runtime'
+import { withoutEmptyTurnSentinel } from '@/lib/claude-code-preview/codex-turn-failure'
+import { isEmptyTurnText } from '@/lib/claude-code-preview/empty-turn'
+import { consumeTurnUsage } from '@/lib/claude-code-preview/preview-agent-update'
+import {
+  createPreviewAssistantPartAccumulator,
+  interruptToolSteps,
+} from '@/lib/claude-code-preview/preview-transcript'
+import { watchPreviewTurnPauses } from '@/lib/claude-code-preview/preview-turn-pause'
+import { projectGrantForTurn } from '@/lib/claude-code-preview/private-task'
+import { fallBackAfterFailure } from '@/lib/claude-code-preview/runtime-fallback'
+import { noteOutdated, queuedRefusal, resentAfter } from '@/lib/claude-code-preview/runtime-refusal'
+import { steeringReceipt } from '@/lib/claude-code-preview/steering-receipt'
+import { createTurnDiagnostics } from '@/lib/claude-code-preview/turn-diagnostics'
+import { RunHandoff } from '@/lib/lifecycle'
+import { logError } from '@/lib/observability'
+import { appendMcpServerNotices } from '@/lib/mcp/declaration-budget'
+import { automationRun } from '@/mexerica/automation-permissions/decide'
+import { watchOutside } from '@/mexerica/act-alone/outside'
+import { appendPackCatalog } from '@/mexerica/bot-packs/prompt'
+import { hasActiveExtensionLink } from '@/mexerica/chrome-extension/hub'
+import {
+  authorizeComputerWaitPrompt,
+  COMPUTER_WAIT_EXPIRED_RPC,
+} from '@/mexerica/computer-wait/dispatch'
+import {
+  markComputerWaitDispatched,
+  settleComputerWait,
+} from '@/mexerica/computer-wait/transitions'
+import { CUT_STOP_REASON } from '@/mexerica/cut-reply/cut'
+import { isPublicSearchNotice } from '@/mexerica/engine/public-search-notice'
+import { publicSearchUnavailable } from '@/mexerica/engine/public-search-policy'
+import { agentHostAway } from '@/lib/claude-code-preview/openab-acp-connect'
+import {
+  OpenAbConnectionLostError,
+  OpenAbRpcError,
+} from '@/lib/claude-code-preview/openab-acp-errors'
+import { brandPreparedTurn, brandSystemPrompt } from '@/mexerica/model-brand'
+import { IDLE_COMPACTION_SOURCE, isCompactCommandText } from '@/mexerica/idle-compaction/policy'
+import { observeElicitationTurnFrame } from '@/mexerica/mcp-extras/watchdog-registry'
+import { noNewsReason } from '@/mexerica/news-only/turn'
+import { observeRunProof } from '@/mexerica/run-proof/observe'
+import { observeTodoAdoption } from '@/mexerica/todo-policy/adoption'
+import { putBackHeld } from '@/mexerica/queue-delivery/holds'
+import { TriggerTimedOut } from '@/mexerica/trigger-timeout'
+import { createTurnRepeatGuard, turnQuietFrame } from '@/mexerica/turn-guards/frames'
+import { admitTurnToPause, startedByPerson } from '@/mexerica/turn-pause/admission'
+import { turnPausing } from '@/mexerica/turn-pause/turn-wiring'
+import { runTurnKey } from '@/mexerica/turn-undo/reply-key'
+
+import { previewTurnAccess, renewPreviewTurnEnv } from './chat-preview-access'
+import { finishAnsweredTurn } from './chat-preview-empty-reply'
+import { persistHandedOffPreviewTurn, persistInterruptedPreviewTurn } from './chat-preview-finish'
+import { installPreviewFrameConsumer } from './chat-preview-frame-consumer'
+import {
+  CONNECTION_LOST_TOOL_ERROR,
+  HANDED_OFF,
+  HANDED_OFF_TOOL_ERROR,
+  handedOff,
+  lostToReattach,
+} from './chat-preview-handoff'
+import { turnPermissions } from './chat-preview-permission'
+import { createPreviewPlanDisplay, isPlanStep, ranToolCount } from './chat-preview-plan'
+import { carriedUserMessages, preparePreviewTurn } from './chat-preview-prepare'
+import { createPreviewRunState, createPreviewToolLog, queuedHandOff } from './chat-preview-run'
+import { watchNativeReads } from '@/mexerica/outside-check/native-reads'
+import { handlePreviewToolUpdate, trackSteerCutOff } from './chat-preview-tool-update'
+import { appendAgentRunError, appendAgentRunPhase } from './run-frames'
+import { appendAgentRunTurnStart, turnInputMessages } from './turn-start-frame'
+import { turnSnapshots } from './turn-snapshots'
+
+import type { PreviewChatTurnArgs, TurnEnd } from './chat-preview-run'
+import type { AgentConversation } from '@/lib/agent/db'
+import type { PreviewDecision } from '@/lib/claude-code-preview/decision-waiter'
+import type { UIMessage } from 'ai'
+
+export type { PreviewChatTurnArgs } from './chat-preview-run'
+
+export function isHeadlessPublicSearch(
+  messages: UIMessage[],
+  conversation: AgentConversation | null,
+  compact: boolean,
+) {
+  const search = turnInputMessages(messages).some(({ metadata }) =>
+    isPublicSearchNotice(parseMessageMetadata(metadata)),
+  )
+
+  if (
+    search &&
+    (compact || conversation?.agentRuntime !== 'mexerica-engine' || conversation.archivedAt)
+  )
+    throw publicSearchUnavailable()
+
+  return search
+}
+
+export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): Promise<TurnEnd> {
+  const { run, sessionId, teamId, userId } = args
+  const actorUserId = args.actorUserId ?? userId
+
+  // A message typed in the signed-in app ends a pause; any other start waits for the person's
+  // decision, and a channel's post or a Bot's turn is never taken for it (MEP-1574).
+  await admitTurnToPause({
+    sessionId,
+    actorUserId,
+    byPerson: startedByPerson(args),
+    source: args.turnSource,
+    input: args.messages.at(-1),
+  })
+  const requestId = run.trace?.requestId ?? randomUUID()
+  // Cryptographic server-generated execution id per turn (never derived from X-Request-Id; MEP-900).
+  const executionId = randomUUID()
+  const startedAt = Date.now()
+  const acc = { text: '', reasoning: '' }
+  const orderedParts = createPreviewAssistantPartAccumulator()
+  const toolLog = createPreviewToolLog()
+  const proof = observeRunProof(run.channelIds)
+  const repeats = createTurnRepeatGuard((frame) => {
+    state.emit(frame)
+  }, args.observeRepeatedFailures)
+  const pausing = turnPausing({
+    teamId,
+    userId,
+    actorUserId,
+    sessionId,
+    turnKey: requestId,
+    channelIds: run.channelIds ?? [],
+    inputs: turnInputMessages(args.messages),
+    // Nobody is there to decide a headless or scheduled run: it keeps only the warnings.
+    unattended: Boolean(
+      args.observeRepeatedFailures || args.scheduledTriggerId || args.isolatedAutomation,
+    ),
+    clientCanDecide: args.turnPauseClient === true,
+    state: () => state,
+  })
+  const state = createPreviewRunState({
+    run,
+    userId,
+    sessionId,
+    observeFrame: (frame) => {
+      if (frame.type === 'tool-approval-request' || frame.type === 'mcp-elicitation-state') {
+        repeats.stopFailures()
+        observeElicitationTurnFrame(teamId, sessionId, frame)
+      }
+      pausing.frame(frame)
+    },
+  })
+
+  state.signal.addEventListener('abort', repeats.stopFailures, { once: true })
+  const tracking = turnSnapshots(run, { sessionId, runtimeId: args.endpoint.runtimeId })
+  const diagnostic = createTurnDiagnostics(
+    { streamId: run.streamId, startedAt, runtimeId: args.endpoint.runtimeId },
+    () => ({
+      ...previewRuntimeObservability(teamId, args.endpoint.provider, [args.endpoint.url]),
+      toolSteps: () => toolLog.list().filter((step) => !isPlanStep(step)),
+      aborted: state.signal.aborted,
+    }),
+  )
+  const pauses = new AbortController()
+  const steered: UIMessage[] = []
+  const steer = trackSteerCutOff(state.emit, toolLog)
+  let spokenTo = false
+  const handOff = queuedHandOff(args, state)
+  const wait = args.queued?.computerWait
+  const receipt: { deliveryId?: string; accepted?: Promise<void | boolean> } = {}
+
+  appendAgentRunPhase(run, 'connecting-model')
+  const [prepared, desktops] = await Promise.all([
+    preparePreviewTurn(args, executionId)
+      .then(brandPreparedTurn)
+      .catch(async (error: unknown) => {
+        // What it folded in goes back; what started it is its caller's.
+        await putBackHeld(userId, sessionId, new Set(args.messages.map((message) => message.id)))
+        throw error
+      }),
+    tracking,
+  ])
+  const clearActiveTurn = (options?: { preserveHandoff?: boolean }) =>
+    prepared.clearActiveTurn(options)
+
+  if (args.observeRepeatedFailures && !prepared.carried.every(isAutomationQueueEntry))
+    repeats.stopFailures()
+
+  installPreviewFrameConsumer(state, toolLog, prepared.memory)
+
+  const access = await previewTurnAccess(args, prepared, () => state.unbind(), executionId)
+  const isolated = Boolean(prepared.publicSearchRevision)
+  const compact = args.turnSource === IDLE_COMPACTION_SOURCE
+
+  if (isolated || compact || isCompactCommandText(prepared.text)) pausing.dispose()
+  const todoAdoption =
+    isolated || compact || isCompactCommandText(prepared.text)
+      ? undefined
+      : observeTodoAdoption({ teamId, sessionId, userId }, state.emit)
+
+  if (args.endpoint.local)
+    void recordLocalRuntimeTurn({
+      ownerUserId: args.endpoint.local.userId,
+      deviceId: args.endpoint.local.deviceId,
+      teamId,
+      sessionId,
+      actorUserId,
+    })
+  steered.push(...carriedUserMessages(prepared.carried))
+  const automation = automationRun(args, prepared.carried.length > 0)
+
+  appendAgentRunPhase(run, 'thinking')
+  const adopt = (decision: PreviewDecision) => {
+    if (state.onResume(decision)) args.onRunHandoff?.(state.current())
+  }
+
+  void watchPreviewTurnPauses({
+    userId,
+    sessionId,
+    signal: pauses.signal,
+    onPause: (wait) => {
+      repeats.stopFailures()
+      pausing.decision(wait.waitId, false)
+      state.onPause(wait)
+    },
+    onResume: (wait, decision) => {
+      pausing.decision(wait.waitId, true)
+      adopt(decision)
+    },
+  })
+
+  const plan = createPreviewPlanDisplay(state.emit, toolLog)
+  const nativeReads = watchNativeReads(
+    { sessionId, userId: actorUserId, conversationOwnerUserId: userId },
+    (update) => handlePreviewToolUpdate(state.emit, toolLog, update),
+  )
+  const outside = args.actionUndo
+    ? watchOutside(
+        { teamId, userId, turnKey: executionId },
+        Boolean(args.resume) ||
+          prepared.carried.length > 0 ||
+          hasActiveExtensionLink(userId, teamId) ||
+          turnInputMessages(args.messages).some(({ parts }) =>
+            parts.some(({ type }) => type !== 'text' && type !== 'data-sticker'),
+          ),
+      )
+    : undefined
+
+  await outside?.started
+  const handleTool = (update: Parameters<typeof handlePreviewToolUpdate>[2]) => {
+    repeats.tool(update)
+    proof.tool(update)
+    pausing.tool(update)
+    outside?.tool(update)
+    todoAdoption?.observe(update)
+    handlePreviewToolUpdate(state.emit, toolLog, update)
+    nativeReads.tool(update)
+    plan.observe(update)
+    if (toolLog.list().some((step) => step.toolCallId === update.toolCallId)) {
+      orderedParts.appendTool(update.toolCallId)
+    }
+  }
+  const systemPrompt = appendPackCatalog(
+    appendMcpServerNotices(brandSystemPrompt(prepared.systemPrompt), access.notices),
+    access.packCatalog,
+  )
+  const captureCompletionSnapshot = !isolated && !args.resume && actorUserId === userId
+  const engineTopicRelay =
+    args.endpoint.provider === 'mexerica-engine'
+      ? prepared.accessOptions.engine?.botTopicRelay
+      : undefined
+  const promptOnce = () =>
+    runClaudeCodePreviewPrompt({
+      teamId,
+      conversationId: sessionId,
+      userId: actorUserId,
+      conversationOwnerUserId: userId,
+      turnKey: requestId,
+      turnOrigin: args.origin,
+      undoKey: runTurnKey(run),
+      ownRequest: prepared.ownRequest,
+      engineTopicRelay,
+      triggerTimeoutMs: args.triggerTimeoutMs,
+      locale: args.locale,
+      message: prepared.message,
+      text: prepared.text,
+      executionId,
+      captureCompletionSnapshot,
+      ...(compact ? { compaction: { target: args.compactionTarget } } : {}),
+      personalMemory: prepared.personalMemory,
+      projectMemory:
+        prepared.publicSearchRevision ||
+        engineTopicRelay?.scope === 'answer' ||
+        engineTopicRelay?.scope === 'topic'
+          ? undefined
+          : projectGrantForTurn(args, executionId, prepared.carried.length),
+      attachments: prepared.attachments,
+      freshSessionMessage: prepared.freshSessionMessage,
+      endpoint: args.endpoint,
+      publicSearchRevision: prepared.publicSearchRevision,
+      mcpServers: access.mcpServers,
+      runtime: { provider: args.endpoint.provider ?? 'claude-code', env: access.runtimeEnv },
+      renewRuntimeEnv: renewPreviewTurnEnv(args, prepared),
+      ...(systemPrompt ? { systemPrompt } : {}),
+      signal: state.signal,
+      authorizeComputerWait:
+        wait && args.queued
+          ? async () => {
+              const delivery = await authorizeComputerWaitPrompt(args.queued!, {
+                sessionId,
+                ownerUserId: userId,
+                teamId,
+                actorUserId,
+                runtimeId: args.endpoint.runtimeId,
+              })
+
+              receipt.deliveryId = delivery.id
+
+              return delivery
+            }
+          : undefined,
+      beforePrompt: handOff.deliver,
+      onPromptAccepted: wait
+        ? () => {
+            if (!receipt.deliveryId) return
+            appendAgentRunTurnStart(state.current(), args.messages)
+            receipt.accepted = markComputerWaitDispatched(
+              wait.waitId,
+              receipt.deliveryId,
+              new Date(),
+              args.onComputerWaitAccepted,
+            ).catch((error: unknown) =>
+              logError('agent.computer_wait.receipt_persist_failed', error, {
+                wait_id: wait.waitId,
+              }),
+            )
+            handOff.take()
+          }
+        : undefined,
+      onTextDelta: (delta, metadata) => {
+        diagnostic.progress()
+        handOff.take()
+        steer.observe()
+        acc.text += delta
+        if (orderedParts.appendText(delta, metadata)) {
+          state.emit({ type: 'text-start', messageId: metadata?.messageId, phase: metadata?.phase })
+        }
+        state.emit({ type: 'text-delta', delta })
+      },
+      onAgentUpdate: (update) => {
+        if (update.kind === 'turn-quiet') {
+          // A paused turn's stream already ended; its card owns the wait.
+          if (!state.current().done) state.emit(turnQuietFrame(update))
+
+          return
+        }
+        if (update.kind === 'runtime-state') {
+          if (update.snapshot.requests?.length) repeats.stopFailures()
+          pausing.requests(update.snapshot.requests?.length ?? 0)
+          diagnostic.observe()
+          state.emit({ type: 'runtime-state', snapshot: desktops.with(update.snapshot) })
+
+          return
+        }
+        if (!consumeTurnUsage(update, args.onTurnUsage)) return
+        steer.observe(update)
+        if (update.kind === 'steering') {
+          spokenTo = true
+          repeats.stopFailures()
+          automation?.join()
+          outside?.message()
+          if (update.quiet) {
+            orderedParts.breakForSteering()
+
+            return
+          }
+          // Placed in order now, attributed once its sender is read back by id.
+          const placed = steeringReceipt(update.id, update.text)
+
+          orderedParts.appendSteering(placed)
+          void takeSteerSender(sessionId, update.id).then((metadata) => {
+            const receipt = { ...placed, ...(metadata ? { metadata } : {}) }
+
+            orderedParts.appendSteering(receipt)
+            state.emit({ type: 'data-steering', data: receipt })
+          })
+
+          return
+        }
+        diagnostic.progress()
+        handOff.take()
+        if (update.kind === 'plan') {
+          todoAdoption?.plan()
+          orderedParts.appendTool(plan.show(update))
+
+          return
+        }
+        if (update.kind === 'thought') {
+          acc.reasoning += update.text
+          orderedParts.appendReasoning(update.text)
+          state.emit({ type: 'reasoning-delta', delta: update.text })
+
+          return
+        }
+        handleTool(update)
+      },
+      onPermissionRequest: pausing.permission(
+        turnPermissions(args, state, access.mcpServers, toolLog, {
+          handleTool,
+          onDecision: adopt,
+          ...(automation ? { automation } : {}),
+        }),
+      ),
+    })
+
+  const persistInterrupted = async (error: unknown) =>
+    persistInterruptedPreviewTurn({
+      ...args,
+      run: state.current(),
+      text: acc.text,
+      reasoning: acc.reasoning,
+      orderedParts: withoutEmptyTurnSentinel([
+        ...proof.parts(),
+        ...orderedParts.materialize(interruptToolSteps(toolLog.list())),
+      ]),
+      toolSteps: toolLog.list(),
+      finalStepStart: 0,
+      steered,
+      error,
+      diagnostics: await diagnostic.finish(error),
+      emit: state.emit,
+      provider: args.endpoint.provider ?? 'claude-code',
+    })
+  const persistHandedOff = (
+    toolError: string,
+    extra: { onLocalDisconnect?: (frame: Record<string, unknown>) => void } = {},
+  ) =>
+    persistHandedOffPreviewTurn({
+      ...args,
+      ...extra,
+      run: state.current(),
+      provider: args.endpoint.provider ?? 'claude-code',
+      orderedParts: [
+        ...proof.parts({ continues: true }),
+        ...orderedParts.materialize(interruptToolSteps(toolLog.list(), toolError)),
+      ],
+      steered,
+    })
+  const prompt = promptOnce()
+
+  void prompt.then(repeats.clear, repeats.clear)
+  void prompt.then(pausing.dispose, pausing.dispose)
+
+  try {
+    if ((await Promise.race([prompt, handedOff(state.signal)])) === HANDED_OFF) {
+      pauses.abort()
+      state.unbind()
+      // The turn runs on here until shutdown hands it on with this replica's connection.
+      prompt.catch(() => {})
+      await receipt.accepted
+      if (!wait || receipt.accepted) await persistHandedOff(HANDED_OFF_TOOL_ERROR)
+      await clearActiveTurn({ preserveHandoff: true })
+
+      return
+    }
+  } catch (err) {
+    pauses.abort()
+    await receipt.accepted
+    if (
+      wait &&
+      receipt.deliveryId &&
+      err instanceof OpenAbRpcError &&
+      err.code === COMPUTER_WAIT_EXPIRED_RPC
+    )
+      await settleComputerWait(
+        wait.waitId,
+        'expired',
+        'computer_wait_deadline',
+        new Date(),
+        receipt.deliveryId,
+      )
+    if (!isolated && lostToReattach(err, state.signal)) {
+      await persistHandedOff(CONNECTION_LOST_TOOL_ERROR, {
+        onLocalDisconnect: args.endpoint.local ? state.emit : undefined,
+      })
+      await clearActiveTurn({ preserveHandoff: true })
+      state.finish()
+
+      if (args.endpoint.local) return 'local-connection-lost'
+
+      return ranToolCount(toolLog.list()) ? 'connection-lost-after-tools' : 'connection-lost'
+    }
+    await noteOutdated(err, args.endpoint.local)
+    const timedOut = err instanceof TriggerTimedOut
+    const resent =
+      !compact &&
+      !timedOut &&
+      !isolated &&
+      !receipt.deliveryId &&
+      (Boolean(
+        wait &&
+        Date.now() < Date.parse(wait.expiresAt) &&
+        (agentHostAway(err) || err instanceof OpenAbConnectionLostError),
+      ) ||
+        resentAfter(err, args, { ...acc, tools: ranToolCount(toolLog.list()) }))
+    const requeued = resent && (await handOff.requeue(prepared.carried, steered, false, err))
+
+    if (!compact && !resent && (!wait || receipt.accepted)) await persistInterrupted(err)
+
+    state.unbind()
+    await clearActiveTurn()
+    if (!compact && !timedOut && !isolated && !wait && !state.handedOff())
+      await fallBackAfterFailure(sessionId, err, actorUserId)
+    // Handoff errors belong to the continuation; the original run is closed.
+    if (timedOut || !state.handedOff()) throw queuedRefusal(err, requeued)
+    appendAgentRunError(state.current(), queuedRefusal(err, requeued))
+    state.finish()
+
+    return
+  }
+  if (state.signal.aborted && !(state.signal.reason instanceof RunHandoff)) {
+    pauses.abort()
+    try {
+      if (wait) {
+        await receipt.accepted
+        if (receipt.accepted) await persistInterrupted(state.signal.reason)
+      } else if (
+        prepared.publicSearchRevision ||
+        !(await prompt).unsent ||
+        !(await handOff.requeue(prepared.carried, steered, true))
+      )
+        await persistInterrupted(state.signal.reason)
+    } finally {
+      await clearActiveTurn()
+    }
+    state.finish()
+
+    return 'cancelled'
+  }
+  pauses.abort()
+  if (wait && !receipt.accepted) throw new Error('The runtime did not acknowledge the held message')
+  await receipt.accepted
+  const completed = await prompt
+  const cancelled = completed.stopReason === 'cancelled'
+
+  if (compact && cancelled) {
+    await clearActiveTurn()
+    state.finish()
+
+    return 'cancelled'
+  }
+  await todoAdoption?.flush()
+  const cut = completed.stopReason === CUT_STOP_REASON && !compact
+  const steps = cut ? interruptToolSteps(toolLog.list()) : toolLog.list()
+
+  if (
+    !compact &&
+    !isCompactCommandText(prepared.text) &&
+    completed.stopReason === 'end_turn' &&
+    !isEmptyTurnText(acc.text)
+  )
+    await prepared.openPromptSuggestion()
+  const [input] = turnInputMessages(args.messages)
+
+  await nativeReads.settled()
+
+  // Mexerica (MEP-1768): read before the turn closes, which is what tells people of it. Someone
+  // who wrote or decided meanwhile is owed the usual ending.
+  if (prepared.newsTurn && completed.stopReason === 'end_turn' && !spokenTo && !state.handedOff()) {
+    const noNews = await noNewsReason(
+      { sessionId, teamId, userId, turnKey: executionId },
+      new Date(startedAt),
+    )
+
+    if (noNews) state.current().noNews = noNews
+  }
+
+  try {
+    await finishAnsweredTurn({
+      ...args,
+      requestId,
+      text: acc.text,
+      reasoning: acc.reasoning,
+      orderedParts: [...proof.parts(), ...orderedParts.materialize(steps)],
+      toolSteps: steps,
+      ...(cut ? { cutFor: actorUserId } : {}),
+      finalStepStart: 0,
+      steered,
+      memory: prepared.memory,
+      emit: state.emit,
+      onRuntimeComplete: state.finish,
+      ...(completed.stopReason === 'end_turn' &&
+      !compact &&
+      !isolated &&
+      !args.channelTurn &&
+      !args.isolatedAutomation &&
+      !isCompactCommandText(prepared.text)
+        ? { answersPerson: { actorUserId } }
+        : {}),
+      provider: args.endpoint.provider ?? 'claude-code',
+      ...(compact ? { messages: args.messages.slice(0, -1) } : {}),
+      ...(input && completed.completionSnapshot && completed.stopReason === 'end_turn'
+        ? {
+            compaction: {
+              turnId: input.id,
+              lastTurnText: prepared.text,
+              synthetic: compact || Boolean(args.scheduledTriggerId) || args.origin === 'trigger',
+              snapshot: completed.completionSnapshot,
+            },
+          }
+        : {}),
+    })
+  } finally {
+    await clearActiveTurn()
+  }
+  state.finish()
+  if (completed.stopReason === 'end_turn') args.run.ranToEnd = true
+
+  // A Stop on the runtime settles the prompt without aborting this run.
+  return cancelled ? 'cancelled' : undefined
+}

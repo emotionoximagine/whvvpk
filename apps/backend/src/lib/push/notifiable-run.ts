@@ -1,0 +1,15 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+export type NotifiableRun = {
+  userId: string
+  sessionId: string
+  createdAt: number
+  frames: readonly string[]
+  abortController: { signal: { aborted: boolean } }
+  awaitingAuthorization?: boolean
+  awaitingDecision?: string
+  approvalPushed?: boolean
+  activityRecorded?: Promise<unknown>
+  trace?: { userId: string; teamId?: string }
+  channelWoken?: boolean // see AgentRun.channelWoken
+  noNews?: string // see AgentRun.noNews
+}

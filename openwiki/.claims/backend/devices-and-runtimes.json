@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:29f88eb1156b8993327d3f0cf3e309276daf9940d649a29a905d46532493d173",
+  "claims": [
+    {
+      "id": "claim_a223af2d5c0443e2a982a5dfb2443bcd",
+      "statement": "A team's default agent provider for new conversations is claude-code unless the team sets another.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/agent-runtime.ts#L9-L37",
+          "version": "repo-lines-v1:sha256:11a95409e7bf9af0d9db5a01a7a1a096e4308798816dcc52b7cb0b46476d4512:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNmZiN2VkOTRjYTZjNTZiZWQ4MjE2NzIxMmQ4NjdhYzVkZGYwMTQ2NzY3YzgyNzRkZjQ3ZWRmYmUxNjBkYTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkYTUwNWE2NTk1NTU0YzkxNWNiMmI5NmEyZDA5Y2VmYTMzMmRiYzc5YWViZGM2MGVjYWY1MDllZDZkNjdkMGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_83d9ac257b274d4287fb318b0600cc9c",
+      "statement": "An AgentDevice records its owner, device id, label, platform, model, whether local exec is allowed, optional Box details, per-team access grants and the hash of a join-token credential.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/store.ts",
+          "version": "repo-file-v1:sha256:c5aa557077a434a7e12b46aac9800445ba86939ef426819cdb97c5ed3d8c9cc5"
+        }
+      ]
+    },
+    {
+      "id": "claim_83e381dbd7eb41aebd7d741055a540ac",
+      "statement": "Join tokens (`nbj_`, default 15 minutes, at most 24 hours) register a machine as the issuer's device without a browser, leaving a device credential (`nbx_`) that opens only its own runtime tunnel and can be revoked alone.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/join-tokens.ts#L1-L30",
+          "version": "repo-lines-v1:sha256:ae5c96b178acf882c524ee4f479512af2c1a71f3f392e66e9e515522be3dc9ed:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzNWQ2OTU5Y2UxMzI5MzljZjcwM2YxYmYxZWEwNTdjMzczZGY5Yzc3ODE0NzRjOTRiMGEwM2QxM2FiZmRjMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM5ZTk5YzI4YjM2ZjFlZWMxMWZkNTI2OTI5OWNkMjZlMjdjZmIxYTU1Mzg1YmE2NWI4MDY4OWFkZTQ4YTlmN2EifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_955acb972e7a4cbea9640524310c73a3",
+      "statement": "A device credential is accepted only on its own /agent/devices/:deviceId/runtime-tunnel path and for its owner's vault; a person's computer stops when its owner signs out everywhere while a Box has no owner session.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/routes/agent/router.ts",
+          "version": "repo-file-v1:sha256:c768f71e397ce9f01cb7541d3d4a15fc698ebd7ca362e778164e3c30de8b9a57"
+        }
+      ]
+    },
+    {
+      "id": "claim_560f56ac4ffb4d7ebd0bd24bd9befe1c",
+      "statement": "A device's reverse tunnel is held on whichever replica it reached; streams from any replica arrive on the device's holder channel and frames return on each stream's own channel.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/holder.ts#L30-L35",
+          "version": "repo-lines-v1:sha256:e8d8d1fb761f14b087c4b7b8a84a8b47f1902b266e7148736914887e8b59a14f:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFmMjJjZjA3MzI1OTJjMjQ3MTQxY2JlNjFlZmExMTAxMjYxMmY1YTMxMjJiOWFmOWJiYWY1MmY1NzI0ZDE5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyYTQyOTM4MmIyZTE0NzE4ZTBlMzdiMDU3MGE4YTE3MDI5OTFmY2Q4NDk4Y2Q4NDA2MGE4YmY0ZjA1MDE3YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTUzOGRkNWFiMDcwY2Q3ZDRiN2MyYzVkY2ZlMzg3NzJjYTBlYTJmNzYyN2RiNWI0OGQ1OGIwZTA2ZTU4YWE1OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2Y3YjFhZmZmOGI4MGVhMTU2MjY5ZTVmODhhMTU3ZjAxMjQzNzkwNmY2ZjI0MzFlYzBlNjY0YmQxNzc0MjU5NyJ9"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/socket.ts#L53-L58",
+          "version": "repo-lines-v1:sha256:c9c1f5f7e5a1065db0fd31398d7f734991e0510f1add7df6a364dae8394d76b7:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFmMjJjZjA3MzI1OTJjMjQ3MTQxY2JlNjFlZmExMTAxMjYxMmY1YTMxMjJiOWFmOWJiYWY1MmY1NzI0ZDE5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGU4YmU4MmU4NTg4ODg5ZjRhMTQ0MzhiNWY0ZWI0MjUxMDQ0MmI0NGIyZjFmNjJjYTExYjRjY2FiYzY3NjM0MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDQwZDU5MDU2MzQxZWQwMzVmOGFjNjk1MWZmZmU3MGFjNjAyYjE0Y2U1OWU4ZTcyZDgyNTM5ZmE3NDdhZTFhNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGIwYWJiY2ZiYWYxOWEwNjdhZjFiNTViMzdmNTZmNjUzNjllOTI2NTkzMGU3OTU5OTI0NDBhNDU0M2UwMTRkZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7d991fa15905458da41da51db3bae466",
+      "statement": "Local device presence exists exactly while a tunnel socket is open, kept alive by the device answering pings.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/presence.ts#L13-L16",
+          "version": "repo-lines-v1:sha256:73f62c5e84df9654796aa57e7ee1a310eb3db963eeabf624a85097ca60ccf302:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFmMjJjZjA3MzI1OTJjMjQ3MTQxY2JlNjFlZmExMTAxMjYxMmY1YTMxMjJiOWFmOWJiYWY1MmY1NzI0ZDE5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyYTQyOTM4MmIyZTE0NzE4ZTBlMzdiMDU3MGE4YTE3MDI5OTFmY2Q4NDk4Y2Q4NDA2MGE4YmY0ZjA1MDE3YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzYzY2NkNjdhMGU0NjUyOTgxZDEyNjBkNDA1ZTM0NGM3OTFlMDcxMmY1M2I1M2YzMWFkODRmZDNlOTRkYThiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2ViY2M2YmI3ZGVjNzA1MDhhMTVmYzZmM2E5NmI3NmVhZmQ4NTdlMDY1NDgwMGVhOTY2NmE4NjFlN2M0ZWIyYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a54965324bb04b5aaaa8b3788b8f6ee1",
+      "statement": "Local runtime ids have the form local_<userId>_<deviceId> with optional provider and instance suffixes, Claude Code ids carrying no provider, and local runtime URLs use the nuphos-device: scheme.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/address.ts",
+          "version": "repo-file-v1:sha256:f9de658a6a7e385f392718b21e839395b6d056c870addca1009a7b4cff67a1b5"
+        }
+      ]
+    },
+    {
+      "id": "claim_ceeb52fb239d4cceabbed9984d381923",
+      "statement": "Computer grants are distinct from conversation access.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/computer-access-grants.ts",
+          "version": "repo-file-v1:sha256:78e5457014bf341a0946837aefd17eed7320c7a8e15484ca28f18692251af891"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/conversation-computer.ts",
+          "version": "repo-file-v1:sha256:b40924f3807bb10a5a8b2771dcaf9c8f60643b6ff6a1b1e3e19a38266e6498c2"
+        }
+      ]
+    },
+    {
+      "id": "claim_e2f1dedd325d417e82fc0b640a509643",
+      "statement": "The team-only Box switch requires a connected team account; it defaults to off.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/box-team-account.ts",
+          "version": "repo-file-v1:sha256:cf503df7433e847790903ae7f589ad08adae5b483bd1b983125e7d05606d1637"
+        },
+        {
+          "resource": "repo://apps/backend/src/config/box.ts",
+          "version": "repo-file-v1:sha256:3859a210acb34241d3946ba5081e6e2bbf6a112c77d0b130ab226422be0eb0b0"
+        }
+      ]
+    },
+    {
+      "id": "claim_55a0bb580bcb4d30ba181b3441a0b0ec",
+      "statement": "A send to an offline Box queues while the Box is resumed in the background at most once a minute, and a Box the team's vCPU limit cannot resume is refused with a 402.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/box-wake.ts",
+          "version": "repo-file-v1:sha256:591f22a5e68dacf4a3c89f52a836f43f6f50e89c18663f29993f2de1ed7de25c"
+        }
+      ]
+    },
+    {
+      "id": "claim_eb34293a69c81195bd9631e87a4015bf",
+      "statement": "The engine requires its own instance ID and a supported platform.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/engine/report.ts",
+          "version": "repo-file-v1:sha256:66f80a9d4600490636a82ef939cb557c55cc5dad312c30da6a34fb82793433b3"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/address.ts",
+          "version": "repo-file-v1:sha256:f9de658a6a7e385f392718b21e839395b6d056c870addca1009a7b4cff67a1b5"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c2417e53268160a8b6b175328a6fa",
+      "statement": "A Box can update an advertised agent CLI independently, while an update of the Mexerica runtime still uses the configured signed installer and does not install agent CLIs.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/box-instabox-client.ts",
+          "version": "repo-file-v1:sha256:a97bb95d96349d926b375dbe5f8e0f6ee8c2580bb5fbec6719aa679258a6ed60"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/box-update.ts",
+          "version": "repo-file-v1:sha256:a5669907ed42c8aafd0467584b72a68fabb67fc55b3efc5b71857d4cc19ff79c"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/box-update.test.ts",
+          "version": "repo-file-v1:sha256:e31b7bcb6508812fd81e7fa24ed0f247eb0f8072cd44ef0aa9e2f5e436c17c16"
+        }
+      ]
+    },
+    {
+      "id": "claim_891fabfd319e0df77c54e2beb8000598",
+      "statement": "Box and team removal check personal Vault readers before deletion. A blocked operation preserves privacy and requires confirmation on retry.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/vault-readers.mongo.test.ts",
+          "version": "repo-file-v1:sha256:f502160561159d39127eb133119f3af13fa53e2e72b1af01b53e0bddd5c3e7c6"
+        },
+        {
+          "resource": "repo://apps/desktop/src/mexerica/computers/Computers.test.tsx",
+          "version": "repo-file-v1:sha256:99d0bdc1e717543e73a3a387bdc277dfaf1ab3d54aa0166958d48153a79ea76e"
+        },
+        {
+          "resource": "repo://apps/desktop/src/mexerica/vault-readers.ts",
+          "version": "repo-file-v1:sha256:5c7e186f6aec06a04d26a2a7c9fe53fe37c5612bf38dd2ac3dc9b55aefcf58a1"
+        }
+      ]
+    },
+    {
+      "id": "claim_2fce9b7cb0536bf537e98a4ca023e775",
+      "statement": "Tunnel stream data stays in process when both ends are on the same replica; otherwise it uses the existing Redis pub/sub route.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/bus.ts",
+          "version": "repo-file-v1:sha256:169f209046886acef0cf3dcd59d6fbda5ef2c8add35877e1c970c8e2d0a15f50"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/holder.ts",
+          "version": "repo-file-v1:sha256:a1166cbe07d53aeca3339c70571a29687f76648c9b3548fd441d584decaa68ef"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/socket.ts",
+          "version": "repo-file-v1:sha256:2aa7a444448dc733f1281bbe42725b243dffaec46fcead6f158f443677f84929"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/stream-relay.ts",
+          "version": "repo-file-v1:sha256:d824ab705aca275954b597d11502106cc08d174f9cc49ce06ef439236e12a5e6"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/tunnel.test.ts",
+          "version": "repo-file-v1:sha256:c2f7a717d765a2eb6f395fbf215f1d16f57903c1143c989b659a4cb90988d360"
+        }
+      ]
+    },
+    {
+      "id": "claim_1250a6ea4cfdf01187fc1aba69221a78",
+      "statement": "Hosts and viewers negotiate binary independently; text and cross-replica base64 remain compatible.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/holder.ts",
+          "version": "repo-file-v1:sha256:a1166cbe07d53aeca3339c70571a29687f76648c9b3548fd441d584decaa68ef"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/tunnel.test.ts",
+          "version": "repo-file-v1:sha256:c2f7a717d765a2eb6f395fbf215f1d16f57903c1143c989b659a4cb90988d360"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/runtime-desktop-stream.ts",
+          "version": "repo-file-v1:sha256:d8fd66ea82b953dcdf0a7ce53a891ed80747525ca8e92fd9b7793669f3144f64"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/runtime-desktop.test.ts",
+          "version": "repo-file-v1:sha256:01f6704ae0bb7e8e0776076b7b759bc8528349b36eb660e4fba4366dde89d697"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/main/local-runtime/tunnel-client.test.ts",
+          "version": "repo-file-v1:sha256:f16cc978a5c50845b966295551fa2a49cb9eb73295cc73fff3d44131f5c8be62"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b5e85096b66f6625b10d7b93a1486f7",
+      "statement": "A personal CLI may advertise a read-only local update hint; neither the cloud path nor the existing Desktop restart contract is changed.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/protocol.ts",
+          "version": "repo-file-v1:sha256:e1658770fb7e3b00d4e1aa6bf8e9cef467ce6235ca1f5d220bde4aa93a14b9ac"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/session-desktops.ts",
+          "version": "repo-file-v1:sha256:c362e47f63d8bfdd93d1486b440bc72dd251f1972192223483d27687b5b2ce20"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/session-desktops.test.ts",
+          "version": "repo-file-v1:sha256:d4fbf14743053734df02231da9c48b11d899f2f3044cc10a8833dc9a2a7ff291"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/main/local-runtime/cli-auto-update.test.ts",
+          "version": "repo-file-v1:sha256:d559d9578df5b1b5ad6dc13bdbad7a28586910ae5ce4afd5c7232b9d3ae970ff"
+        },
+        {
+          "resource": "repo://apps/desktop/src/views/settings/computerOutdated.test.ts",
+          "version": "repo-file-v1:sha256:d88d86b05a1aac1c33538cac0825f1c62c58b23b7e715002a2b2a9d63579acc7"
+        }
+      ]
+    },
+    {
+      "id": "claim_b96d2acfdb6739cf2360ea0a6860a212",
+      "statement": "Desktop shows the computer memory use in the chat, and the server refuses new sessions on that computer while usage is above its configured limit.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/machine-memory/admission.ts",
+          "version": "repo-file-v1:sha256:e2245f9ec2152273ba98868db98294ae9f944f030650c5cf566741b78bcb1db0"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/machine-memory/limit.ts",
+          "version": "repo-file-v1:sha256:2aedd027546177d3026d9cc7ace809445bdd38fe44952800ddc9bf725acfa728"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/machine-memory/machine-memory.test.ts",
+          "version": "repo-file-v1:sha256:893dc0e0ba562040dc981a6839349d3e90964c8a6fb02c6ed402bc6a95b62327"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c2417e53268160a8b6b175328a6fac8",
+      "statement": "A Box can update an advertised agent CLI independently, while an update of the Mexerica runtime still uses the configured signed installer and does not install agent CLIs.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/box-instabox-client.ts",
+          "version": "repo-file-v1:sha256:a97bb95d96349d926b375dbe5f8e0f6ee8c2580bb5fbec6719aa679258a6ed60"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/box-update.ts",
+          "version": "repo-file-v1:sha256:a5669907ed42c8aafd0467584b72a68fabb67fc55b3efc5b71857d4cc19ff79c"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/claude-code-preview/box-update.test.ts",
+          "version": "repo-file-v1:sha256:e31b7bcb6508812fd81e7fa24ed0f247eb0f8072cd44ef0aa9e2f5e436c17c16"
+        }
+      ]
+    },
+    {
+      "id": "claim_0c0a3f49342e1ed398abffe0efc20ac5",
+      "statement": "Local device presence exists exactly while a tunnel socket is open, kept alive by the device answering pings.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/presence.ts#L13-L16",
+          "version": "repo-lines-v1:sha256:73f62c5e84df9654796aa57e7ee1a310eb3db963eeabf624a85097ca60ccf302:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFmMjJjZjA3MzI1OTJjMjQ3MTQxY2JlNjFlZmExMTAxMjYxMmY1YTMxMjJiOWFmOWJiYWY1MmY1NzI0ZDE5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyYTQyOTM4MmIyZTE0NzE4ZTBlMzdiMDU3MGE4YTE3MDI5OTFmY2Q4NDk4Y2Q4NDA2MGE4YmY0ZjA1MDE3YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzYzY2NkNjdhMGU0NjUyOTgxZDEyNjBkNDA1ZTM0NGM3OTFlMDcxMmY1M2I1M2YzMWFkODRmZDNlOTRkYThiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2ViY2M2YmI3ZGVjNzA1MDhhMTVmYzZmM2E5NmI3NmVhZmQ4NTdlMDY1NDgwMGVhOTY2NmE4NjFlN2M0ZWIyYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_dbc189bcc9836ad15de51f476d3441e9",
+      "statement": "Computer grants are distinct from conversation access.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/computer-access-grants.ts",
+          "version": "repo-file-v1:sha256:78e5457014bf341a0946837aefd17eed7320c7a8e15484ca28f18692251af891"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/conversation-computer.ts",
+          "version": "repo-file-v1:sha256:b40924f3807bb10a5a8b2771dcaf9c8f60643b6ff6a1b1e3e19a38266e6498c2"
+        }
+      ]
+    },
+    {
+      "id": "claim_998a524f8f1248e5a1ab27880d9f69c3",
+      "statement": "The team-only Box switch requires a connected team account; it defaults to off.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/box-team-account.ts",
+          "version": "repo-file-v1:sha256:cf503df7433e847790903ae7f589ad08adae5b483bd1b983125e7d05606d1637"
+        },
+        {
+          "resource": "repo://apps/backend/src/config/box.ts",
+          "version": "repo-file-v1:sha256:3859a210acb34241d3946ba5081e6e2bbf6a112c77d0b130ab226422be0eb0b0"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2836b025f170711234ef6544f5a6dae",
+      "statement": "A device's reverse tunnel is held on whichever replica it reached; streams from any replica arrive on the device's holder channel and frames return on each stream's own channel.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/holder.ts#L30-L35",
+          "version": "repo-lines-v1:sha256:e8d8d1fb761f14b087c4b7b8a84a8b47f1902b266e7148736914887e8b59a14f:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFmMjJjZjA3MzI1OTJjMjQ3MTQxY2JlNjFlZmExMTAxMjYxMmY1YTMxMjJiOWFmOWJiYWY1MmY1NzI0ZDE5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyYTQyOTM4MmIyZTE0NzE4ZTBlMzdiMDU3MGE4YTE3MDI5OTFmY2Q4NDk4Y2Q4NDA2MGE4YmY0ZjA1MDE3YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTUzOGRkNWFiMDcwY2Q3ZDRiN2MyYzVkY2ZlMzg3NzJjYTBlYTJmNzYyN2RiNWI0OGQ1OGIwZTA2ZTU4YWE1OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2Y3YjFhZmZmOGI4MGVhMTU2MjY5ZTVmODhhMTU3ZjAxMjQzNzkwNmY2ZjI0MzFlYzBlNjY0YmQxNzc0MjU5NyJ9"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/local-runtime/socket.ts#L53-L58",
+          "version": "repo-lines-v1:sha256:c9c1f5f7e5a1065db0fd31398d7f734991e0510f1add7df6a364dae8394d76b7:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWFmMjJjZjA3MzI1OTJjMjQ3MTQxY2JlNjFlZmExMTAxMjYxMmY1YTMxMjJiOWFmOWJiYWY1MmY1NzI0ZDE5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGU4YmU4MmU4NTg4ODg5ZjRhMTQ0MzhiNWY0ZWI0MjUxMDQ0MmI0NGIyZjFmNjJjYTExYjRjY2FiYzY3NjM0MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDQwZDU5MDU2MzQxZWQwMzVmOGFjNjk1MWZmZmU3MGFjNjAyYjE0Y2U1OWU4ZTcyZDgyNTM5ZmE3NDdhZTFhNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGIwYWJiY2ZiYWYxOWEwNjdhZjFiNTViMzdmNTZmNjUzNjllOTI2NTkzMGU3OTU5OTI0NDBhNDU0M2UwMTRkZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_20c633c4e13e5925675dfc2d099abb58",
+      "statement": "A device credential is accepted only on its own /agent/devices/:deviceId/runtime-tunnel path and for its owner's vault; a person's computer stops when its owner signs out everywhere while a Box has no owner session.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/routes/agent/router.ts",
+          "version": "repo-file-v1:sha256:c768f71e397ce9f01cb7541d3d4a15fc698ebd7ca362e778164e3c30de8b9a57"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a3fefeb42f59bc9ea1518e3d9a33fe6",
+      "statement": "A send to an offline Box queues while the Box is resumed in the background at most once a minute, and a Box the team's vCPU limit cannot resume is refused with a 402.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/agent/devices/box-wake.ts",
+          "version": "repo-file-v1:sha256:591f22a5e68dacf4a3c89f52a836f43f6f50e89c18663f29993f2de1ed7de25c"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

@@ -1,0 +1,508 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint-disable max-lines -- the origin's file (299 lines) plus the Mexerica hook */
+import { randomUUID } from 'node:crypto'
+
+import { outOfUsageUntilReset, refusedForNow } from '@/lib/claude-code-preview/runtime-refusal'
+import { AppError } from '@/lib/errors'
+import { getTeamMembership, signNuphosToken } from '@/lib/identity'
+import { logError, logEvent } from '@/lib/observability'
+import { automationOf, rehearsalOf } from '@/mexerica/automation-permissions/decide'
+import {
+  claimOrDeferTurn,
+  throwDeferredRefusal,
+  TurnRequeueDeferredError,
+} from '@/mexerica/bot-dispatch/deferred-requeue'
+import { topicModelRuntime, topicModelUnavailable } from '@/mexerica/bot-topics/model'
+import { mayDeliverBotTopicRelay } from '@/mexerica/bot-topics/relay-authorization'
+import { resolveBotTopicRoot } from '@/mexerica/bot-topics/root'
+import { standingEmptyReplyNotes } from '@/mexerica/empty-reply/standing'
+import { scheduleIdleWarmCompactionAfterTurn } from '@/mexerica/idle-compaction/schedule'
+import { settleNewsRuns } from '@/mexerica/news-only/runs'
+import { isPublicSearchNotice } from '@/mexerica/engine/public-search-notice'
+import { claimReadsDelivery, readsFireStands } from '@/mexerica/scheduled-gate/reads/delivery'
+import { heldOver } from '@/mexerica/queue-delivery/holds'
+import { filterAutomaticFollowups } from '@/mexerica/todo-policy/continuation'
+import { continuesTopicPause, pauseActorOf } from '@/mexerica/turn-pause/actor'
+import { standingPauseNotes } from '@/mexerica/turn-pause/note-permission'
+import { recordGoodRuns } from '@/mexerica/trigger-good-run'
+import { recordLateGoodRuns } from '@/mexerica/turn-late-end'
+import { liveWorkflowSteps } from '@/mexerica/workflows/withdraw'
+import { persistedMessageToUiMessage } from '@/routes/mcp/transcript'
+
+import { channelIdOf, remindUnanswered, withChannelPosts } from './channel-wake'
+import { agentMessages, getConversationBySessionId } from './db'
+import { canReplyIn } from './devices/conversation-computer'
+import { systemSender } from './message-metadata'
+import { isTeammateNotice } from './pending-message-types'
+import { buildPendingUserMessage, hasPendingUserMessage, speaksInOf } from './pending-messages'
+import { noteIfComputerDropped, noteReplyFailed, usageResetsAtOf } from './reply-failed'
+import { requeueTurnQueue } from './session-released'
+import { recordFailedFires } from './trigger-failed-runs'
+import { recordFiresRan, scheduledFireStamp, triggerIdOf } from './trigger-missed-runs'
+import { liveTriggerMessages, scheduledTriggerOf } from './trigger-pending'
+import { readTurnHistory } from './turn-history'
+import { reconnecting, undeliveredLead } from './turn-offline'
+import { turnRunner } from './turn-runner'
+import { recordFiresStarted, reportIfRestarted } from './turn-lost-fires'
+import { keepUndelivered } from './undelivered-send'
+import { failureLine, keepAnswersThatWait } from './waiting-answers'
+
+import type { ConversationTriggerRun } from './conversation-trigger-run'
+import type { AgentConversation } from './db'
+import type { MessageMetadata } from './message-metadata'
+import type { PendingUserMessage } from './pending-messages'
+import type { UIMessage } from 'ai'
+
+type ConversationTurn = {
+  userId: string
+  /** Mexerica (MEP-1574): the person a turn runs as when it is not the conversation's owner. */
+  actorUserId?: string
+  teamId: string
+  targetSessionId: string
+  messageId: string
+  locale: string
+  /** The Trigger fire this turn answers, when it came from one. */
+  trigger?: ConversationTriggerRun
+  deferRequeue?: true
+  beforeRun?: () => Promise<void>
+  // `answers`: the question this message answers, when it carries a person's answer to one.
+} & Pick<
+  PendingUserMessage,
+  | 'answers'
+  | 'answerSessionId'
+  | 'speaksIn'
+  | 'ownTurn'
+  | 'scheduledFor'
+  | 'triggerTimeoutSeconds'
+  | 'gateConsent'
+  | 'heldMessage'
+  | 'rehearsal'
+>
+
+type TurnArgs = [
+  data: ConversationTurn,
+  target: AgentConversation,
+  renderedText: string,
+  source: 'agent.thread' | 'agent.resource',
+  metadata: MessageMetadata,
+]
+
+/** Shared durable delivery path for agent messages and authenticated resource events. */
+export async function executeConversationTurn(...args: TurnArgs): Promise<void> {
+  await startConversationTurn(...args).then(({ run }) => run)
+}
+
+/** Queued messages run together across senders. App sends always run alone. */
+export async function startConversationTurn(
+  ...[data, target, renderedText, source, metadata]: TurnArgs
+): Promise<{ status: 'started' | 'queued'; run: Promise<string | undefined> }> {
+  const message = {
+    ...buildPendingUserMessage({
+      renderedText,
+      metadata,
+      source,
+      actorUserId: data.actorUserId ?? data.userId,
+    }),
+    id: data.messageId,
+    ...scheduledFireStamp(data.trigger, data.scheduledFor),
+    ...(data.gateConsent ? { gateConsent: data.gateConsent } : {}),
+    ...(data.heldMessage ? { heldMessage: data.heldMessage } : {}),
+    ...(data.rehearsal ? { rehearsal: data.rehearsal } : {}),
+    ...(data.triggerTimeoutSeconds !== undefined
+      ? { triggerTimeoutSeconds: data.triggerTimeoutSeconds }
+      : {}),
+    ...(data.answers ? { answers: data.answers, answerSessionId: data.answerSessionId } : {}),
+    ...(data.speaksIn ? { speaksIn: data.speaksIn } : {}),
+    ...(data.ownTurn ? { ownTurn: data.ownTurn } : {}),
+  }
+
+  if (!(await admitsDelivery(data, target, message)))
+    throw new AppError(404, 'not_found', 'Conversation not found')
+  // Also the answer for a redelivery already accepted, not only for a busy target.
+  const queued = { status: 'queued' as const, run: Promise.resolve(undefined) }
+
+  if (await hasPendingUserMessage(data.userId, data.targetSessionId, data.messageId)) return queued
+  if (
+    await agentMessages().findOne(
+      { sessionId: data.targetSessionId, userId: data.userId, messageId: data.messageId },
+      { projection: { _id: 1 } },
+    )
+  )
+    return queued
+  if (data.gateConsent) {
+    const release = await claimReadsDelivery(
+      message,
+      data.trigger?.id,
+      target,
+      data.targetSessionId,
+      () => turnRunner.claimAgentRunForSession(data.userId, data.targetSessionId),
+    )
+
+    if (!release) {
+      logEvent('info', 'agent.trigger_fire.dropped', {
+        session_id: data.targetSessionId,
+        trigger_id: data.trigger?.id,
+        reason: 'check_not_standing_or_target_busy',
+      })
+
+      return queued
+    }
+
+    return { status: 'started', run: runTurn(data, target, source, [message]).finally(release) }
+  }
+  if (target.botTopicModel) {
+    const instance = await topicModelRuntime(data, target.botTopicModel)
+
+    if (instance.provider !== target.agentRuntime || instance.id !== target.runtimeId)
+      throw topicModelUnavailable()
+  }
+  if (data.deferRequeue) {
+    return await claimOrDeferTurn(
+      () => turnRunner.claimAgentRunForSession(data.userId, data.targetSessionId),
+      () => runTurn(data, target, source, [message]),
+      data.beforeRun,
+    )
+  }
+  const claim = await turnRunner.claimAgentRunOrEnqueue({
+    userId: data.userId,
+    sessionId: data.targetSessionId,
+    message,
+  })
+
+  if (claim.mode === 'dropped')
+    throw new AppError(429, 'conversation_queue_unavailable', 'Thread message could not be queued.')
+  if (claim.mode === 'queued') return queued
+
+  const run = async (): Promise<string | undefined> => {
+    try {
+      // A recovered queue already contains this delivery; never append it twice.
+      return await runTurn(data, target, source, claim.carried.length ? claim.carried : [message])
+    } finally {
+      claim.release()
+    }
+  }
+
+  return { status: 'started', run: run() }
+}
+
+type DeliveredTo = Pick<
+  ConversationTurn,
+  'userId' | 'actorUserId' | 'teamId' | 'targetSessionId'
+> & {
+  locale?: string
+  deferRequeue?: true
+}
+
+/** Whether this delivery may reach the target at all: a Bot topic takes only its own kinds. */
+export async function admitsDelivery(
+  data: DeliveredTo,
+  target: AgentConversation,
+  message: PendingUserMessage,
+): Promise<boolean> {
+  return (
+    !(target.botTopicOf || message.metadata?.botTopicRelay) ||
+    ((await acceptsTopicDeliveries(data, target)) && (await permitsTopicDelivery(target, message)))
+  )
+}
+
+async function acceptsTopicDeliveries(data: DeliveredTo, target: AgentConversation) {
+  return (
+    !target.archivedAt &&
+    target.sessionId === data.targetSessionId &&
+    target.userId === data.userId &&
+    target.teamId === data.teamId &&
+    (!target.botTopicOf || Boolean(await resolveBotTopicRoot(target)))
+  )
+}
+
+async function permitsTopicDelivery(
+  target: AgentConversation,
+  item: PendingUserMessage,
+): Promise<boolean> {
+  if (item.metadata?.botTopicRelay)
+    return (
+      item.source === 'agent.thread' &&
+      (await mayDeliverBotTopicRelay(target, item.metadata, item.id, item.renderedText))
+    )
+  if (!target.botTopicOf || continuesTopicPause(target, item)) return true
+
+  return (
+    item.source === 'agent.resource' &&
+    item.actorUserId === target.userId &&
+    item.answerSessionId === target.sessionId &&
+    Boolean(item.answers && !item.answers.channelId) &&
+    item.metadata?.sender.type === 'system' &&
+    item.metadata.sender.id === 'nuphos:decision' &&
+    !item.metadata.sourceSessionId &&
+    !item.scheduledTriggerId &&
+    !item.speaksIn
+  )
+}
+
+/** Access can end while a teammate's notice waits, so it is asked again as its turn starts. */
+const mayStillReply = async (conversation: AgentConversation, userId: string) =>
+  Boolean(conversation.teamId && (await getTeamMembership(userId, conversation.teamId))) &&
+  (await canReplyIn(conversation, userId))
+
+/**
+ * Runs a turn for messages delivered to a conversation, after its history. A
+ * thread message it takes and cannot run is reported to its sender.
+ */
+export async function runTurn(
+  data: DeliveredTo & Pick<ConversationTurn, 'trigger'>,
+  target: AgentConversation,
+  source: string,
+  pending: PendingUserMessage[],
+): Promise<string | undefined> {
+  const given = pending
+  let taken = pending
+  let started = false
+  let unmarkRead: ((cutOff?: PendingUserMessage[]) => Promise<PendingUserMessage[]>) | undefined
+
+  try {
+    pending = await liveTriggerMessages(data.targetSessionId, pending)
+    pending = await standingPauseNotes(target, pending)
+    pending = await standingEmptyReplyNotes(target, pending)
+    // Mexerica (MEP-1582): a workflow step cancelled while its wake-up was queued starts no turn.
+    pending = await liveWorkflowSteps(pending)
+    taken = pending
+    if (pending.length === 0) return
+    const history = await readTurnHistory(data, pending, source)
+
+    if (!history) throw new Error('Target conversation no longer exists.')
+    if (history.conversation.botTopicOf || pending.some((item) => item.metadata?.botTopicRelay)) {
+      const current = history.conversation
+      const valid = await acceptsTopicDeliveries(data, current)
+      const allowed = await Promise.all(
+        pending.map(async (item) =>
+          !current.botTopicOf && !item.metadata?.botTopicRelay
+            ? true
+            : valid && (await permitsTopicDelivery(current, item)),
+        ),
+      )
+
+      pending = pending.filter((_, index) => allowed[index])
+      taken = pending
+      if (pending.length === 0) return
+      if (current.botTopicOf) source = pending[0]!.source
+    }
+    pending = await filterAutomaticFollowups(history.conversation, history.messages, pending)
+    taken = pending
+    const { messages: fresh, markRead } = await withChannelPosts(
+      data.targetSessionId,
+      data.userId,
+      pending.filter((message) => !history.answered.has(message.id)),
+    )
+    const [head, ...rest] = fresh
+
+    taken = fresh
+    if (!head) return
+    const publicSearch = fresh.some(({ metadata }) => isPublicSearchNotice(metadata))
+
+    unmarkRead = await markRead()
+    const prior = history.messages
+      .filter((message) => !fresh.some((entry) => entry.id === message.messageId))
+      .map(persistedMessageToUiMessage)
+      .filter((message): message is UIMessage => message !== null)
+
+    // A fire a reads check let through is checked once more, as the turn is about to start.
+    if (
+      head.gateConsent &&
+      !(await readsFireStands(head, triggerIdOf(head), history.conversation, data.targetSessionId))
+    )
+      return
+    const actor =
+      pauseActorOf(fresh) ?? (isTeammateNotice(head, data.userId) ? head.actorUserId! : data.userId)
+
+    if (actor !== data.userId && !(await mayStillReply(history.conversation, actor)))
+      throw new AppError(
+        403,
+        'conversation_read_only',
+        'its author can no longer reply in this conversation.',
+      )
+    started = true
+    const turnStartedAt = new Date()
+    const scheduledTriggerId = scheduledTriggerOf(fresh)
+    const botTopicQuestionIds = fresh.flatMap(({ metadata }) =>
+      metadata?.botTopicRelay?.kind === 'question' ? [metadata.botTopicRelay.questionId] : [],
+    )
+    const outcome = await turnRunner
+      .runAgentForTrigger({
+        userId: actor,
+        ...(actor === data.userId ? {} : { conversationOwnerUserId: data.userId }),
+        teamId: data.teamId,
+        sessionId: data.targetSessionId,
+        nuphosToken: signNuphosToken(actor, 8 * 60 * 60, data.targetSessionId),
+        messages: [
+          ...(publicSearch ? [] : prior),
+          ...fresh.map((message): UIMessage => ({
+            id: message.id,
+            role: 'user',
+            metadata: message.metadata,
+            parts: [{ type: 'text', text: message.renderedText }],
+          })),
+        ],
+        firstMessage: target.firstMessage,
+        source,
+        ...(data.locale ? { locale: data.locale } : {}),
+        // 'user' adds no Full Access default: a thread took its parent's mode at creation.
+        origin:
+          source === 'agent.resource' &&
+          !history.conversation.botTopicOf &&
+          !botTopicQuestionIds.length
+            ? 'trigger'
+            : 'user',
+        ...(history.conversation.botTopicOf ? { botTopicDelivery: true } : {}),
+        ...(botTopicQuestionIds.length ? { botTopicQuestionIds } : {}),
+        scheduledTriggerId,
+        automationId: automationOf(fresh),
+        rehearsal: rehearsalOf(fresh),
+        ...(head.triggerTimeoutSeconds !== undefined
+          ? { triggerTimeoutSeconds: head.triggerTimeoutSeconds }
+          : {}),
+        // The channels this turn answers, where a question was answered too: they show it typing.
+        channelIds: fresh.flatMap((m) => channelIdOf(m) ?? speaksInOf(m) ?? []),
+        ...(fresh.every((message) => channelIdOf(message)) ? { channelWoken: true } : {}),
+        clientResendsRefusal: !publicSearch,
+        // An answer keeps its own wait, with its question (#3055).
+        ...(publicSearch || fresh.some((message) => message.answers)
+          ? {}
+          : { waitsOutUsage: true }),
+        ...(data.trigger ? { trigger: data.trigger } : {}),
+      })
+      .catch(async (error: unknown) => {
+        // A fire a reads check let through is never parked in the shared queue to be tried again.
+        if (head.gateConsent) throw error
+        const offline = reconnecting(error, head)
+        const draining = error instanceof AppError && error.code === 'server_draining'
+        const limited = outOfUsageUntilReset(error) && !fresh.some((message) => message.answers)
+        // Only an unbroken run of offline tries counts; out of usage waits for its reset.
+        const offlineSince = offline ? (head.offlineSince ?? new Date().toISOString()) : undefined
+        const requeued = { ...head, offlineSince }
+        const usage = limited && {
+          until: await usageResetsAtOf(target).catch((): undefined => undefined),
+        }
+
+        if (!offline && !draining && !limited && !refusedForNow(error)) throw error
+        taken = []
+        await unmarkRead?.()
+        if (data.deferRequeue) throwDeferredRefusal(error, usage ? usage.until : undefined)
+        await requeueTurnQueue(data.userId, data.targetSessionId, rest, requeued, usage)
+        // A channel that woke it says why, once per post, however often it retries.
+        if (limited)
+          for (const channelId of new Set(fresh.flatMap((m) => channelIdOf(m) ?? [])))
+            await noteReplyFailed(channelId, data.targetSessionId, error)
+
+        return null
+      })
+
+    if (!outcome) return
+    await noteIfComputerDropped(outcome.finishReason, fresh.map(channelIdOf), target.sessionId)
+    if (outcome.status === 'failed')
+      throw new Error('Thread run failed; inspect the target conversation.')
+    if (publicSearch) return outcome.finishReason
+    await settleNewsRuns(data.targetSessionId, fresh, outcome)
+    const lost = outcome.finishReason?.startsWith('connection-lost')
+
+    // A lost turn's fires started now; their slots wait for the restart check (reportIfRestarted).
+    await (lost ? recordFiresStarted(fresh) : recordFiresRan(fresh))
+    if (outcome.ranToEnd && outcome.finishReason === 'stop') await recordGoodRuns(fresh)
+    else if (outcome.finishReason?.includes('connection-lost')) void recordLateGoodRuns(data, fresh)
+    await remindUnanswered(target, fresh, outcome.finishReason, startConversationTurn)
+    if (lost)
+      void reportIfRestarted(data, fresh, unmarkRead, outcome.finishReason !== 'connection-lost', {
+        reportUndelivered,
+      })
+    else if (outcome.status === 'completed' && !botTopicQuestionIds.length)
+      scheduleIdleWarmCompactionAfterTurn({
+        sessionId: data.targetSessionId,
+        userId: data.userId,
+        teamId: data.teamId,
+        turnId: head.id,
+        lastTurnText: head.renderedText,
+        turnStartedAt,
+        scheduledTriggerId,
+        source,
+      })
+
+    return outcome.finishReason
+  } catch (error) {
+    if (error instanceof TurnRequeueDeferredError) throw error
+    await settleNewsRuns(data.targetSessionId, taken, { failed: true })
+    await unmarkRead?.()
+    await reportUndelivered(
+      data,
+      await keepAnswersThatWait(target, taken, error),
+      `${undeliveredLead(source, started, error)}: ${failureLine(error)}`,
+      error,
+    )
+    throw error
+  } finally {
+    heldOver(data.userId, data.targetSessionId, given)
+  }
+}
+
+/**
+ * The one rule for an accepted message: it runs as a turn of its target, or its
+ * sender is told, once, that it did not. A thread message is answered in its
+ * sender's thread; a person's send stays in the conversation, with the reason;
+ * a channel's wake notice is a line in that channel; a Trigger's fire is
+ * recorded on the Trigger, which has no sender to tell.
+ */
+export async function reportUndelivered(
+  data: Omit<DeliveredTo, 'teamId'> & { teamId?: string },
+  messages: readonly PendingUserMessage[],
+  reason: string,
+  error?: unknown,
+): Promise<void> {
+  heldOver(data.userId, data.targetSessionId, messages)
+  await recordFailedFires(error, messages)
+  for (const message of messages) {
+    const senderId = message.metadata?.sourceSessionId
+
+    await keepUndelivered(data, message, reason, error)
+    // Only an agent's message is answered. The answer is Nuphos's own notice,
+    // never an agent's, so it is never reported back: threads cannot ping-pong.
+    if (message.source !== 'agent.thread' || !senderId || message.metadata?.botTopicRelay) continue
+    const failed = (error: unknown) => {
+      logError('agent.thread.undelivered_report_failed', error, {
+        session_id: data.targetSessionId,
+        source_session_id: senderId,
+        message_id: message.id,
+      })
+    }
+
+    try {
+      const sender = await getConversationBySessionId(senderId)
+
+      // The same owner and team the delivery was authorized for; an archived one is restored.
+      if (
+        sender?.userId !== data.userId ||
+        !sender.teamId ||
+        (data.teamId && sender.teamId !== data.teamId)
+      )
+        continue
+      const excerpt = message.renderedText.slice(0, 200)
+      const notice = `Your message to thread ${data.targetSessionId} ${reason} It began: "${excerpt}". Check that thread before resending anything, since work may be partly done. If its agent is unavailable, move it to a running agent (update_task runtimeId) first.`
+      // Not awaited: this turn still holds its own target, and the sender may be busy.
+      const { run } = await startConversationTurn(
+        {
+          ...data,
+          teamId: sender.teamId,
+          targetSessionId: senderId,
+          messageId: randomUUID(),
+          locale: data.locale ?? 'en',
+        },
+        sender,
+        notice,
+        'agent.resource',
+        systemSender('nuphos', 'Nuphos', `/teams/${sender.teamId}/agent/${data.targetSessionId}`),
+      )
+
+      run.catch(failed)
+    } catch (error) {
+      failed(error)
+    }
+  }
+}

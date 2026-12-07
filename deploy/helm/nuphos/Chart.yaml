@@ -1,0 +1,11 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+# Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+apiVersion: v2
+name: nuphos
+description: Self-hosted Mexerica backend with MongoDB, RustFS and an optional Claude Code runtime.
+type: application
+version: 0.3.111
+appVersion: '0.183.0'
+home: https://github.com/guilherme-vasques-ltda/mexerica-power
+sources:
+  - https://github.com/guilherme-vasques-ltda/mexerica-power

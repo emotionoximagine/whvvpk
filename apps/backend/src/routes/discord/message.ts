@@ -1,0 +1,68 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import type { MessageMetadata } from '@/lib/agent/message-metadata'
+
+import type { DiscordAttachment } from './attachments'
+
+export type DiscordMessageCreate = {
+  id: string
+  guild_id?: string
+  channel_id: string
+  content?: string
+  author?: { id: string; username?: string; global_name?: string | null; bot?: boolean }
+  member?: { nick?: string | null }
+  webhook_id?: string
+  mentions?: { id: string }[]
+  attachments?: DiscordAttachment[]
+  /** The message this one replies to; Discord inlines it on the event. */
+  referenced_message?: DiscordReferencedMessage | null
+}
+
+type DiscordReferencedMessage = {
+  content?: string
+  author?: { username?: string; global_name?: string | null }
+  embeds?: {
+    title?: string
+    description?: string
+    fields?: { name: string; value: string }[]
+  }[]
+}
+
+/** A reply points at a message outside the session log; keep it beside the text. */
+export function discordReplyQuote(
+  reply: DiscordReferencedMessage,
+): MessageMetadata['replyTo'] | undefined {
+  const text = [
+    reply.content,
+    ...(reply.embeds ?? []).flatMap((embed) => [
+      embed.title,
+      embed.description,
+      ...(embed.fields ?? []).map((field) => `${field.name}: ${field.value}`),
+    ]),
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .trim()
+    .slice(0, 1000)
+
+  if (!text) return undefined
+
+  return { authorName: reply.author?.global_name ?? reply.author?.username ?? 'someone', text }
+}
+
+/** What the author said, or what a wordless message stands for. */
+export function discordMessageText(
+  event: DiscordMessageCreate,
+  botUserId: string,
+  joiningThread: boolean,
+): string {
+  const text = (event.content ?? '')
+    .replaceAll(`<@${botUserId}>`, '')
+    .replaceAll(`<@!${botUserId}>`, '')
+    .trim()
+
+  if (text) return text
+  if (event.attachments?.length) return 'See the attached file(s).'
+
+  return joiningThread ? 'Please join the conversation using the thread context.' : ''
+}

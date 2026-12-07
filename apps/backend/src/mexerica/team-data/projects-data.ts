@@ -1,0 +1,69 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// What projects keep (MEP-500), for the registry.
+import { db } from '@/lib/db'
+
+import { sameTeam } from './sign-in-erasure'
+
+import type { TeamDataEntry } from './registry'
+
+const noteKeys = () => db().collection('mexerica_project_note_keys')
+const groups = () => db().collection('mexerica_project_groups')
+const placements = () => db().collection('mexerica_project_placements')
+const folders = () => db().collection('mexerica_project_folders')
+const projects = () => db().collection<{ memberIds: string[] }>('mexerica_projects')
+
+export const PROJECTS_TEAM_DATA: TeamDataEntry = {
+  collection: 'mexerica_projects',
+  holds:
+    "The team's projects: names, GitHub repository names and branches, instructions, who sees each",
+  exported: false,
+  why: 'Projects need their own ZIP part first; a team imported elsewhere makes them again',
+  eraseTeam: (teamId) => projects().deleteMany({ teamId: sameTeam(teamId) }),
+  // A person's own projects go with them; a project shared with the team stays, without their name on it.
+  eraseAccount: async (userId) => {
+    await projects().deleteMany({ createdBy: userId, visibility: { $ne: 'team' } })
+    await projects().updateMany({ memberIds: userId }, { $pull: { memberIds: userId } })
+    await projects().updateMany({ createdBy: userId }, { $set: { createdBy: '' } })
+  },
+}
+
+export const PROJECT_NOTE_KEYS_TEAM_DATA: TeamDataEntry = {
+  collection: 'mexerica_project_note_keys',
+  holds:
+    'Which key id seals each person\'s "só eu" project notes now, and the last deletions of a key\'s notes (when, key id, count); never a key or a note',
+  exported: false,
+  why: "The keys live on the person's devices; another team has none of them",
+  eraseTeam: (teamId) => noteKeys().deleteMany({ teamId: sameTeam(teamId) }),
+  eraseAccount: (userId) => noteKeys().deleteMany({ userId }),
+}
+
+/** Each person's own groups inside projects, and where they filed each task (MEP-620). */
+export const PROJECT_AREA_TEAM_DATA: TeamDataEntry[] = [
+  {
+    collection: 'mexerica_project_groups',
+    holds: "The names and order of each person's own groups inside a project",
+    exported: false,
+    why: 'A personal layout of projects that do not migrate yet',
+    eraseTeam: (teamId) => groups().deleteMany({ teamId: sameTeam(teamId) }),
+    eraseAccount: (userId) => groups().deleteMany({ userId }),
+  },
+  {
+    collection: 'mexerica_project_placements',
+    holds: "Which of a person's groups each task or Capy conversation of a project sits in",
+    exported: false,
+    why: 'A personal layout of projects that do not migrate yet',
+    eraseTeam: (teamId) => placements().deleteMany({ teamId: sameTeam(teamId) }),
+    eraseAccount: (userId) => placements().deleteMany({ userId }),
+  },
+]
+
+/** What each person's computers said about a project's folders: never a path (MEP-1314). */
+export const PROJECT_FOLDERS_TEAM_DATA: TeamDataEntry = {
+  collection: 'mexerica_project_folders',
+  holds:
+    "Per person, project and computer: the computer's name, an opaque reference and whether each repository's folder is ready; never a path",
+  exported: false,
+  why: 'A state of computers in this team; the paths stay on each computer',
+  eraseTeam: (teamId) => folders().deleteMany({ teamId: sameTeam(teamId) }),
+  eraseAccount: (userId) => folders().deleteMany({ userId }),
+}

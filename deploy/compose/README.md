@@ -1,0 +1,260 @@
+<!-- Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE. -->
+
+# Mexerica local stack (docker compose)
+
+One `docker compose up` brings up a complete, minimal Mexerica:
+
+| Service   | Image                                                            | Purpose                                                   |
+| --------- | ---------------------------------------------------------------- | --------------------------------------------------------- |
+| `mongo`   | `mongo:8.0.32`                                                   | Single-node replica set (`rs0`), required by transactions |
+| `rustfs`  | `rustfs/rustfs:1.0.0`                                            | S3-compatible storage; initializes buckets on boot        |
+| `backend` | built from `apps/backend/Dockerfile`                             | Mexerica backend, one replica                             |
+| `runtime` | `ghcr.io/guilherme-vasques-ltda/mexerica-runtime:${RUNTIME_TAG}` | Claude Code agent runtime, joined to a team as a computer |
+
+Mexerica publishes the `runtime` image (see [`apps/runtime/mexerica`](../../apps/runtime/mexerica/README.md)). Once the GHCR package is public, `docker compose up` pulls it without authentication; if pulling from a private mirror or avoiding rate limits, run `docker login ghcr.io` with a read-only `read:packages` token.
+
+All data lives in local volumes and **never touches production Mongo, Redis or S3**. There is no Redis: the backend runs in single-replica in-memory mode.
+
+Mongo sits only on the internal `data` network, reachable by services on that network. The `runtime`, which executes agent code, is not on that network.
+
+The runtime joins your team as a computer with a one-time token, like any server (see [Connect the runtime](#connect-the-runtime)). It signs in to Claude itself, once; the login lives on its `runtime-home` volume. It publishes no port.
+
+This page covers the full stack with no dev server. `bun run dev` at the repository root reuses the same service definitions through `docker-compose.dev.yml`: it starts only `mongo`, `rustfs` and `runtime` (compose project `nuphos-dev`, with volumes separate from this stack), publishes Mongo on `127.0.0.1`, runs the backend on the host with hot reload, and starts the runtime unjoined: create a token in Settings → Computers and run `bun run dev:join <token>` to join it to the team. Stop one stack before starting the other, since both bind RustFS to port 9000 (`bun run dev:stop` stops the dev one). See the root README.
+
+## Prerequisites
+
+- Docker Desktop (or Docker Engine with Compose v2.24+)
+- `openssl`
+- `127.0.0.1:3000` (backend) and `127.0.0.1:9000` (RustFS) free on the host; otherwise change `BACKEND_PORT` / `RUSTFS_PORT` in `.env` (changing `RUSTFS_PORT` breaks Desktop file transfers unless `RUSTFS_PUBLIC_URL` names the new port)
+
+## Start
+
+```sh
+cd deploy/compose
+./init-env.sh                 # writes .env with freshly generated secrets
+docker compose up -d --build --wait --wait-timeout 600
+docker compose ps             # wait until rustfs and backend are healthy
+```
+
+Without `init-env.sh`, copy `.env.example` to `.env` and fill each value with the `openssl` command noted on its line.
+
+The runtime stays unjoined until you give it a token (see [Connect the runtime](#connect-the-runtime)).
+
+To change the runtime version, edit `RUNTIME_TAG` in `.env` (for example `0.1.105-claude-code`), then run `docker compose up -d runtime`.
+
+## First sign-in
+
+There is no mail service locally. The backend runs with `NUPHOS_DEV_EMAIL_OTP_LOG=true`, so sign-in codes are written to its log instead of being emailed (the setting has no effect when `NODE_ENV=production`).
+
+1. On the Mexerica Desktop sign-in screen, enter any email (for example `me@example.com`) and request a code.
+2. Read the code from the log:
+
+   ```sh
+   docker compose logs backend | grep auth.email_otp.dev_code
+   ```
+
+3. Enter the 6-digit `sign_in_code`. The first sign-in creates the user; then create a team when prompted.
+
+Or create the user and team from the backend container, which works the same on
+a production stack with no mail service:
+
+```sh
+docker compose exec backend mexerica-admin bootstrap --email me@example.com --team Local
+```
+
+It prints the team id, a sign-in code valid for 10 minutes, and an
+`ATLAS_ADMIN_TEAM_ID=<id>` line. Running it again reuses the same user and team.
+Add the line to `.env` and run `docker compose up -d backend` to turn on `/admin`
+for that team. `mexerica-admin sign-in-code --email <email>` prints a code for
+anyone else: on a backend without Resend (`RESEND_API_KEY` and
+`NUPHOS_EMAIL_FROM` unset) email sign-in is otherwise off, and **Continue with
+email** goes through only while such a code is waiting.
+
+## Join a server as a computer
+
+A server nobody signs in on joins with a one-time token, without a browser or
+`nuphos login --device`:
+
+```sh
+docker compose exec backend mexerica-admin join-token --team <team-id> --label build-vm
+```
+
+It joins as the team owner's computer. The compose runtime does this for you (see [Connect the runtime](#connect-the-runtime)). On another server, run the command it prints
+(`NUPHOS_API_URL=<backend-url> nuphos agent --join -`) and paste the token; see
+[the CLI README](../../apps/cli/README.md#on-a-server) for running it under systemd.
+
+## Upgrading a console-paired runtime
+
+The runtime no longer serves a console on `RUNTIME_PORT` or takes a pairing code, and `RUNTIME_PORT` is gone from `.env`. After upgrading, the old connection stops working: remove the runtime in Settings → Computers and join it as described in [Connect the runtime](#connect-the-runtime). Its volume and Claude login are kept.
+
+## Point Mexerica Desktop at the stack
+
+Desktop accepts plain http on localhost, so no TLS or self-signed CA is needed.
+
+The simplest way is on the sign-in screen: click **Self-hosted? Set API endpoint**, enter `http://localhost:3000` and save; the app switches to the stack immediately and remembers it until you reset back to the default hosted server. Alternatively, set the variable at launch:
+
+Installed app (macOS):
+
+```sh
+NUPHOS_API_URL=http://localhost:3000 /Applications/Mexerica.app/Contents/MacOS/Mexerica
+```
+
+For development from source, run `bun run dev` from the repository root.
+The development launcher starts its own complete local stack;
+it does not attach Desktop to this separately started compose stack.
+
+The desktop app's sign-in is stored in `~/.config/mexerica/desktop.yaml` (on macOS the token itself is in the login keychain), which the local stack shares with production. After signing in locally, you need to sign in again when switching back to production.
+
+## Connect the runtime
+
+The `runtime` service starts `nuphos agent --join`, so it appears under Settings → Computers like any server. It needs no port, password or console.
+
+1. Print a join token for your team (the team id is in the `mexerica-admin bootstrap` output above):
+
+   ```sh
+   docker compose exec backend mexerica-admin join-token --team <team-id> --label compose-runtime
+   ```
+
+2. Put the `nbj_…` token in `.env` as `NUPHOS_JOIN_TOKEN=` and start the runtime:
+
+   ```sh
+   docker compose up -d runtime
+   ```
+
+   Leave the token in `.env`. The runtime saves its own credential on the `runtime-home` volume the first time and uses that on later starts; the token itself is single use. With no token set, the runtime discards that credential and starts unjoined (serving its setup console on port 8080, which is not published). `MEXERICA_API_URL` (o antigo `NUPHOS_API_URL` também vale) defaults to `http://backend:3000`, the address the runtime reaches inside the compose network (the URL `join-token` prints is for hosts outside it).
+
+3. Sign the runtime in to Claude once, with:
+
+   ```sh
+   docker compose exec runtime claude auth login
+   ```
+
+   The login is stored in `/home/node/.claude/.credentials.json` on the `runtime-home` volume, so it survives restarts. An operator may instead set `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) on the `runtime` service.
+
+Cloud and database CLIs are not baked into the image: the runtime installs each one the first time the agent needs it, into the `runtime-home` volume, so later uses and restarts skip the download.
+
+To rejoin (for example after removing the runtime from Settings → Computers), clear `NUPHOS_JOIN_TOKEN` and run `docker compose up -d runtime` to discard the saved credential, then repeat step 2 with a new token.
+
+## Verify
+
+With Python 3 installed, run `python3 smoke.py` after the stack is healthy.
+It creates a test user/team, checks Mongo readiness and confirms Redis and cron are disabled, signs in using
+an email OTP, joins the runtime to the team as a computer, checks it is online,
+and uploads/finalizes/downloads a file through RustFS. It does not require
+model credentials or call a paid model. The Compose GitHub Actions workflow
+runs this against fresh volumes, then the test restarts the services and verifies
+the same sign-in, team, joined computer and stored file still work.
+The test leaves its user/team and tiny file in this local database; use the
+Reset procedure only when you want to erase all local data.
+
+**Chat**: start a new conversation on the runtime you connected and send a message; a reply should arrive.
+
+**Dashboards panel**: create a dashboard and add a panel (for example, ask the agent to build one in chat), then refresh it; the panel runs inside the `runtime` container as a `panel` job.
+
+Checking with curl:
+
+```sh
+curl -s localhost:3000/health/ready
+curl -s -X POST localhost:3000/auth/email/request-code \
+  -H 'content-type: application/json' -d '{"email":"me@example.com"}'
+CODE=$(docker compose logs backend | grep auth.email_otp.dev_code | tail -1 | sed -E 's/.*"sign_in_code":"([0-9]{6})".*/\1/')
+TOKEN=$(curl -s -X POST localhost:3000/auth/email/verify-code \
+  -H 'content-type: application/json' -d "{\"email\":\"me@example.com\",\"code\":\"$CODE\"}" | jq -r .token)
+TEAM=$(curl -s -X POST localhost:3000/teams -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"name":"Local"}' | jq -r .team.id)
+curl -s localhost:3000/teams/$TEAM/agent-runtimes -H "authorization: Bearer $TOKEN" | jq
+```
+
+After joining the runtime, the last request lists it with `kind: "local"`.
+
+## File transfers (optional)
+
+File uploads and downloads use presigned URLs that Desktop and the runtime fetch directly. By default their host is `rustfs`, the Compose service name. When Desktop runs on the same machine as the stack, add a hosts entry:
+
+```sh
+echo '127.0.0.1 rustfs' | sudo tee -a /etc/hosts
+```
+
+When Desktop runs on another machine, set `RUSTFS_PUBLIC_URL` in `.env` to an origin it can reach, for example `http://mexerica-host.lan:9000`, and run `docker compose up -d backend`. Presigned URLs then use that origin. RustFS must be reachable there by Desktop and by the runtime container, so publish it beyond `127.0.0.1` (edit the `rustfs` port mapping or put a proxy in front of it). Presigned URLs carry their own short-lived signature, but the port is then open, so serve it over TLS or limit it to the networks Desktop and the runtime use.
+
+To check, replace the example origin with yours and run both commands. Each should print `200`:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' http://mexerica-host.lan:9000/health   # on the Desktop machine
+docker compose exec runtime curl -s -o /dev/null -w '%{http_code}\n' http://mexerica-host.lan:9000/health   # on the stack's host
+```
+
+## Health telemetry (optional, off by default)
+
+An instance can send an optional health report every 5 minutes to an
+operator-configured collector. Mexerica ships with **no default collector URL**:
+nothing is collected or sent unless both `NUPHOS_TELEMETRY_KEY` and
+`MEXERICA_TELEMETRY_URL` are explicitly configured.
+
+**What is sent** (numbers only; the full allowlist is `REPORT_FIELDS` in
+[`apps/backend/src/lib/telemetry/report.ts`](../../apps/backend/src/lib/telemetry/report.ts)):
+
+- a random instance id generated on first use (flagged when Mongo is unreachable and a stand-in is sent), a random id per backend process, and the backend version
+- whether Mongo answers (and its ping time), whether S3, email and KMS are configured, and how many computers are connected
+- Mongo data and storage size, and the used and total size of its disk
+- API request count, 4xx and 5xx counts, and p50/p95/p99 latency
+- the number of distinct signed-in users who made a request in the window
+- how many times each [allowlisted](../../apps/backend/src/lib/telemetry/events.json) log event fired
+
+**Never sent:** user or team ids, emails, conversation or memory content,
+prompts or error messages. The payload contains no hostnames or IP addresses,
+but like any HTTPS request, the receiver sees the source IP of the connection.
+
+**Enable:** add both your collector key and collector URL to `.env` (and expose
+`MEXERICA_TELEMETRY_URL` to the backend container) and restart the backend:
+
+```sh
+echo 'NUPHOS_TELEMETRY_KEY=<key>' >> .env
+echo 'MEXERICA_TELEMETRY_URL=https://<collector-host>/v1/health' >> .env
+docker compose up -d backend
+```
+
+With the Helm chart, add both variables to `backend.extraEnv`.
+
+**See the last report and switch it off or on** without a restart:
+
+```sh
+docker compose exec backend mexerica-admin telemetry       # status and the exact last payload
+docker compose exec backend mexerica-admin telemetry off   # stop sending
+docker compose exec backend mexerica-admin telemetry on    # resume
+```
+
+Admins can do the same over HTTP with `GET /admin/telemetry` and
+`PUT /admin/telemetry` (`{"enabled": false}`); switching it on without
+`NUPHOS_TELEMETRY_KEY` and `MEXERICA_TELEMETRY_URL` set is refused. To stop for
+good, remove those variables (or revoke the key on your collector). A report
+that cannot be delivered is retried twice, then dropped with one
+`backend.telemetry.send_failed` log line; it never blocks a request.
+
+The Desktop and iOS apps do not send product usage analytics to third-party
+hosted services when connected to your self-hosted instance, and Desktop crash
+reports go only to your own backend.
+
+## Reset
+
+```sh
+docker compose down -v        # remove the containers and every volume (Mongo, RustFS, runtime data)
+rm .env                       # start over with new secrets too
+```
+
+## Known limitations
+
+- No Redis: cron scheduling, background thread queues and audit journal sealing are disabled. Both Compose and `bun run dev` use single-replica in-memory mode.
+- No Bedrock keys: the backend's own model calls (conversation titles, starter suggestions) are unavailable. Chat on the runtime is unaffected.
+- `/admin` is off until `ATLAS_ADMIN_TEAM_ID` is set in `.env` (see First sign-in).
+- Per-IP rate limits (sign-in, email codes, feedback, crash reports) key on the connection's peer, not on `CF-Connecting-IP` or `X-Forwarded-For` — `CLIENT_IP_SOURCE` is `socket`, so a caller cannot forge an address and a fresh bucket for itself. Put a proxy in front and you must say so, or every request looks like it came from that proxy and all users share one bucket: set `CLIENT_IP_SOURCE=forwarded:<N>` in `.env` for N proxies of your own (one per proxy), or `cloudflare` behind Cloudflare. An unrecognised value stops the backend at startup. See [docs/client-ip.md](../../docs/client-ip.md).
+- This is a development stack: `NODE_ENV=development`, secrets in a local `.env`, and every port bound to `127.0.0.1` only. Do not expose it publicly.
+- The backend reads its secrets only from environment variables. On a server, fill `.env` from your secrets manager before `docker compose up` (for example a boot script that calls a VPC-private endpoint and writes the file with mode 600); the backend never calls a secrets manager itself.
+
+## Client IP
+
+`CLIENT_IP_SOURCE` defaults to `socket` for direct connections. For a backend
+reachable only through trusted proxies, use `cloudflare` for Cloudflare or
+`forwarded:<N>` for the Nth `X-Forwarded-For` address from the right. Recreate
+the backend after changing the setting. Do not expose the backend directly
+when using either proxy mode.

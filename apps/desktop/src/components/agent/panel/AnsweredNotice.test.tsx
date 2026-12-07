@@ -1,0 +1,106 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+import assert from 'node:assert/strict'
+
+import { mock, test } from 'bun:test'
+import { Window } from 'happy-dom'
+import { act, createElement } from 'react'
+
+import type { ReactNode } from 'react'
+
+mock.module('../MessageResponse', () => ({
+  MessageResponse: ({ children }: { children: ReactNode }) => createElement('div', null, children),
+}))
+const { AnsweredNotice } = await import('./AnsweredNotice')
+
+test('opening an answered card without its tool call shows the full original and choices', async () => {
+  const dom = new Window()
+
+  for (const [key, value] of Object.entries({
+    window: dom,
+    document: dom.document,
+    HTMLElement: dom.HTMLElement,
+    Element: dom.Element,
+    Node: dom.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  }))
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+  const { createRoot } = await import('react-dom/client')
+  const container = dom.document.createElement('div')
+
+  dom.document.body.append(container)
+  const root = createRoot(container as unknown as HTMLElement)
+  const question = 'Proceed?'
+  const body = 'x'.repeat(600)
+
+  await act(() =>
+    root.render(
+      createElement(AnsweredNotice, {
+        notice: {
+          requestId: 'q1',
+          answeredBy: 'Sam',
+          question,
+          body,
+          options: [],
+          answers: [{ question, answer: 'Yes' }],
+        },
+        sentAt: '2026-12-12T00:00:00Z',
+        snapshot: { body: `${body}original tail`, options: [['Yes', 'No']] },
+      }),
+    ),
+  )
+  const line = container.querySelector('button')
+
+  assert.ok(line)
+  assert.equal(line.getAttribute('aria-expanded'), 'false')
+  await act(() => line.click())
+  assert.equal(line.getAttribute('aria-expanded'), 'true')
+  assert.match(container.textContent ?? '', /original tail/)
+  assert.match(container.textContent ?? '', /No/)
+  assert.equal(container.querySelectorAll('button').length, 1)
+  await act(() => root.unmount())
+})
+
+test('an answer Berga suggested says so, and whose answer it was', async () => {
+  const dom = new Window()
+
+  for (const [key, value] of Object.entries({
+    window: dom,
+    document: dom.document,
+    HTMLElement: dom.HTMLElement,
+    Element: dom.Element,
+    Node: dom.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  }))
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+  const { createRoot } = await import('react-dom/client')
+  const container = dom.document.createElement('div')
+
+  dom.document.body.append(container)
+  const root = createRoot(container as unknown as HTMLElement)
+  const question = 'Which palette?'
+
+  await act(() =>
+    root.render(
+      createElement(AnsweredNotice, {
+        notice: {
+          requestId: 'q2',
+          answeredBy: 'Sam',
+          question,
+          options: ['Warm'],
+          answers: [{ question, answer: 'Warm' }],
+        },
+        sentAt: '2026-12-21T00:00:00Z',
+        snapshot: { options: [['Warm', 'Cool']], bergaSaidAt: '2026-12-10T12:00:00Z' },
+      }),
+    ),
+  )
+  const line = container.querySelector('button')
+
+  assert.match(line?.textContent ?? '', /Berga answered/)
+  await act(() => line?.click())
+  assert.match(
+    container.textContent ?? '',
+    /Sam confirmed the answer they had given on .*Dec 10.*2026/,
+  )
+  await act(() => root.unmount())
+})

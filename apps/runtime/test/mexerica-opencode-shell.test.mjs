@@ -1,0 +1,175 @@
+// Mexerica: OpenCode's own shell is off for a bot unless the runtime turns it on.
+import assert from 'node:assert/strict'
+import { tmpdir } from 'node:os'
+import { test } from 'node:test'
+
+import { agentEnv } from '../image/acp-shim.mjs'
+import { assertOpenCodeDenials } from '../image/mexerica/opencode-v2-config.mjs'
+import { openCodePermissions } from '../image/opencode-session.mjs'
+import { OPENCODE_MCP_TIMEOUT_MS, openCodeShellPolicy } from '../image/mexerica/opencode-shell.mjs'
+
+const permission = (env) => JSON.parse(env.OPENCODE_CONFIG_CONTENT).permission
+// The runtime's own rules for every other tool, with the shell rule in force.
+const runtimeRules = (shell) => ({ ...permission(openCodePermissions({})), bash: shell, shell })
+const agents = (env) => JSON.parse(env.OPENCODE_CONFIG_CONTENT).agent
+
+test('the OpenCode shell is denied by default', () => {
+  assert.deepEqual(permission(openCodeShellPolicy({}, {})), { bash: 'deny', shell: 'deny' })
+  // The runtime's own rules ask before edits, web fetches and tools; the shell stays denied.
+  const rules = permission(agentEnv('opencode', undefined, { HOME: tmpdir() }))
+
+  assert.deepEqual(rules, runtimeRules('deny'))
+  assert.deepEqual(
+    [rules.edit, rules.webfetch, rules['nuphos-tools_*'], rules['nuphos-credentials_*']],
+    ['ask', 'ask', 'ask', 'ask'],
+  )
+})
+
+test('the denial is placed last, after any rule that would allow the shell', () => {
+  const sessionConfig = {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      model: 'a/b',
+      permission: { bash: { 'git *': 'allow' }, '*': 'allow', skill: { aws: 'deny' } },
+    }),
+  }
+  const config = JSON.parse(openCodeShellPolicy(sessionConfig, {}).OPENCODE_CONFIG_CONTENT)
+
+  assert.equal(config.model, 'a/b')
+  assert.deepEqual(Object.entries(config.permission), [
+    ['*', 'allow'],
+    ['skill', { aws: 'deny' }],
+    ['bash', 'deny'],
+    ['shell', 'deny'],
+  ])
+  assert.deepEqual(
+    permission(openCodeShellPolicy({ OPENCODE_CONFIG_CONTENT: '{"permission":"allow"}' }, {})),
+    { '*': 'allow', bash: 'deny', shell: 'deny' },
+  )
+})
+
+test('the runtime configuration is read when the session config is unchanged, and broken JSON fails closed', () => {
+  assert.deepEqual(
+    permission(
+      openCodeShellPolicy({}, { OPENCODE_CONFIG_CONTENT: '{"permission":{"bash":"allow"}}' }),
+    ),
+    { bash: 'deny', shell: 'deny' },
+  )
+  assert.deepEqual(permission(openCodeShellPolicy({ OPENCODE_CONFIG_CONTENT: '{' }, {})), {
+    bash: 'deny',
+    shell: 'deny',
+  })
+  assert.deepEqual(permission(openCodeShellPolicy({ OPENCODE_CONFIG_CONTENT: '[]' }, {})), {
+    bash: 'deny',
+    shell: 'deny',
+  })
+})
+
+test('only the runtime environment can turn the shell on, and then every command asks', () => {
+  const on = { HOME: tmpdir(), MEXERICA_OPENCODE_SHELL: 'ask' }
+
+  assert.deepEqual(permission(agentEnv('opencode', undefined, on)), runtimeRules('ask'))
+  assert.deepEqual(permission(openCodeShellPolicy({}, { MEXERICA_OPENCODE_SHELL: 'allow' })), {
+    bash: 'deny',
+    shell: 'deny',
+  })
+  assert.deepEqual(
+    permission(
+      agentEnv('opencode', { env: { MEXERICA_OPENCODE_SHELL: 'ask' } }, { HOME: tmpdir() }),
+    ),
+    runtimeRules('deny'),
+  )
+})
+
+test('the compatible provider check requires the shell denial in the effective configuration', () => {
+  const env = openCodeShellPolicy({}, {})
+
+  assert.doesNotThrow(() =>
+    assertOpenCodeDenials(env, { permission: { bash: 'deny', shell: 'deny' } }, false),
+  )
+  assert.throws(
+    () => assertOpenCodeDenials(env, { permission: { bash: 'allow' } }, false),
+    /does not carry the permissions/,
+  )
+})
+
+test("the project's OpenCode configuration and any configured plugin are not read", () => {
+  assert.equal(openCodeShellPolicy({}, {}).OPENCODE_DISABLE_PROJECT_CONFIG, '1')
+  assert.equal(openCodeShellPolicy({}, {}).OPENCODE_PURE, '1')
+  assert.equal(agentEnv('opencode', undefined, { HOME: tmpdir() }).OPENCODE_PURE, '1')
+  assert.equal(
+    agentEnv('opencode', undefined, { HOME: tmpdir() }).OPENCODE_DISABLE_PROJECT_CONFIG,
+    '1',
+  )
+})
+
+test("every agent's rules end with the shell rule, built-in agents included", () => {
+  const sessionConfig = {
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      agent: {
+        title: { disable: true },
+        build: { model: 'a/b', permission: { bash: 'allow', '*': 'allow' } },
+        review: { permission: 'allow' },
+        broken: 'x',
+      },
+    }),
+  }
+  const denied = agents(openCodeShellPolicy(sessionConfig, {}))
+
+  assert.deepEqual(Object.keys(denied).sort(), [
+    'broken',
+    'build',
+    'explore',
+    'general',
+    'plan',
+    'review',
+    'title',
+  ])
+  assert.deepEqual(denied.title, { disable: true, permission: { bash: 'deny', shell: 'deny' } })
+  assert.equal(denied.build.model, 'a/b')
+  assert.deepEqual(Object.entries(denied.build.permission), [
+    ['*', 'allow'],
+    ['bash', 'deny'],
+    ['shell', 'deny'],
+  ])
+  assert.deepEqual(denied.review.permission, { '*': 'allow', bash: 'deny', shell: 'deny' })
+  for (const name of ['plan', 'general', 'explore', 'broken'])
+    assert.deepEqual(denied[name], { permission: { bash: 'deny', shell: 'deny' } })
+  assert.deepEqual(
+    agents(openCodeShellPolicy(sessionConfig, { MEXERICA_OPENCODE_SHELL: 'ask' })).build.permission,
+    { '*': 'allow', bash: 'ask', shell: 'ask' },
+  )
+})
+
+test('an MCP tool call may outlast an approval card: the timeout is raised, never lowered', () => {
+  const timeoutOf = (config) =>
+    JSON.parse(
+      openCodeShellPolicy({
+        OPENCODE_CONFIG_CONTENT: config === undefined ? undefined : JSON.stringify(config),
+      }).OPENCODE_CONFIG_CONTENT,
+    ).experimental
+  assert.equal(OPENCODE_MCP_TIMEOUT_MS > 120_000, true)
+  assert.deepEqual(timeoutOf(undefined), { mcp_timeout: OPENCODE_MCP_TIMEOUT_MS })
+  assert.deepEqual(timeoutOf({ experimental: { mcp_timeout: 5_000, other: true } }), {
+    mcp_timeout: OPENCODE_MCP_TIMEOUT_MS,
+    other: true,
+  })
+  assert.deepEqual(timeoutOf({ experimental: { mcp_timeout: 600_000 } }), { mcp_timeout: 600_000 })
+})
+
+test('the shim agents keep the way to the credential counter in their environment', () => {
+  const counter = {
+    MEXERICA_CREDENTIAL_SOCKET: '/tmp/fake.sock',
+    MEXERICA_CREDENTIAL_KEY: 'fake-key',
+    MEXERICA_CREDENTIAL_HELPER: '/tmp/fake-helper',
+  }
+
+  for (const provider of ['opencode', 'grok'])
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(agentEnv(provider, undefined, { HOME: tmpdir(), ...counter })).filter(
+          ([key]) => key in counter,
+        ),
+      ),
+      counter,
+    )
+})

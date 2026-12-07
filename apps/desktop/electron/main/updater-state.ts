@@ -1,0 +1,18 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import type { UpdateFailureReason } from '../mexerica/update-failure.ts'
+
+export type UpdaterState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'up-to-date' }
+  | {
+      kind: 'downloading'
+      version: string
+      transferred: number
+      total: number
+      bytesPerSecond: number
+    }
+  /** installerUrl: set when the last restart came back without this version. */
+  | { kind: 'ready'; version: string; installerUrl: string | null }
+  /** installerUrl: set when the update feed was not signed with the release key. */
+  | { kind: 'error'; installerUrl?: string | null; reason?: UpdateFailureReason; detail?: string }

@@ -1,0 +1,34 @@
+<!-- 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<!-- Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/mexerica/logo/mexerica-icone.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mexerica</title>
+    <script>
+      ;(function () {
+        try {
+          var stored = localStorage.getItem('atlas.theme')
+          var pref =
+            stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
+          var isLight =
+            pref === 'light' ||
+            (pref === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: light)').matches)
+          if (isLight) document.documentElement.classList.add('light')
+        } catch (_) {}
+        try {
+          if (localStorage.getItem('mexerica.style') === 'classic')
+            document.documentElement.setAttribute('data-mexerica-style', 'classic')
+        } catch (_) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

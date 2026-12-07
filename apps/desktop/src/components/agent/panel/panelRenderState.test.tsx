@@ -1,0 +1,64 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import assert from 'node:assert/strict'
+
+import { test } from 'bun:test'
+
+import { computePanelRenderState } from './panelRenderState'
+
+import type { CredentialSelectorControl } from './credentialSections'
+
+const options = { aws: [], gcp: [], linode: [] } as unknown as CredentialSelectorControl['options']
+
+function noop() {
+  // Nothing is saved, loaded or dropped in this test.
+}
+
+function render(credentialSource?: { sessionId: string }, pendingPrompt: unknown = null) {
+  return computePanelRenderState({
+    activeId: 'task',
+    activeTab: {
+      sessionId: 'task',
+      messages: [{ id: 'm' }],
+      credentialOptionsSeen: undefined,
+      ...(credentialSource ? { credentialSource } : {}),
+    },
+    conversationDropRef: { current: null },
+    credentialOptions: options,
+    credentialsRefreshing: false,
+    credentialsSaving: false,
+    dragDepthRef: { current: 0 },
+    effectiveCredentialAccess: {},
+    homeDropRef: { current: null },
+    openingConversation: null,
+    pendingPrompt,
+    refreshCredentialOptions: noop,
+    visible: true,
+    sessionIdProp: undefined,
+    setDraggingFiles: noop,
+    teamId: 'team',
+    updateCredentialSelection: noop,
+    variant: 'page',
+  } as unknown as Parameters<typeof computePanelRenderState>[0])
+}
+
+test("a Task under a Bot has no picker of its own, but its Connect cards still select the Bot's", () => {
+  const task = render({ sessionId: 'bot' })
+
+  assert.equal(task.visibleConversationCredentialSelector, undefined)
+  assert.ok(task.conversationCredentialSelector)
+})
+
+test('any other conversation shows the same selection in its picker and its cards', () => {
+  const chat = render()
+
+  assert.ok(chat.visibleConversationCredentialSelector)
+  assert.ok(chat.conversationCredentialSelector)
+})
+
+test('a seed for one conversation waits for it instead of landing in the one on screen', () => {
+  const seed = { text: 'férias', nonce: 1, mode: 'text' }
+
+  assert.equal(render(undefined, { ...seed, sessionId: 'berga' }).pendingPromptReady, null)
+  assert.ok(render(undefined, { ...seed, sessionId: 'task' }).pendingPromptReady)
+  assert.ok(render(undefined, seed).pendingPromptReady)
+})

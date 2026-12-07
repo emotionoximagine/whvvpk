@@ -1,0 +1,704 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
+
+import { videoPath } from '../../../shared/mexerica/video-attachments'
+import { api } from '../../api'
+import { useStableCallback } from '../../hooks/useStableCallback'
+import { t } from '../../i18n'
+import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeStates'
+import { runtimeTurnActive } from '../../lib/runtimeExecution'
+import { ExternalBotContext } from '../../mexerica/bot-bridge/ExternalBotContext'
+import { ExternalBotHint } from '../../mexerica/bot-bridge/ExternalBotHint'
+import { ExternalBotPage } from '../../mexerica/bot-bridge/ExternalBotPage'
+import { forgetFreshCredential, freshCredential } from '../../mexerica/bot-bridge/freshCredential'
+import {
+  bridgeCall,
+  chooseExternalDestination,
+  externalMention,
+  useExternalBots,
+} from '../../mexerica/bot-bridge/useExternalBots'
+import { BotTopicStrip } from '../../mexerica/bot-topics/BotTopicStrip'
+import { useTopicDecisionRows } from '../../mexerica/bot-topics/TopicDecisions'
+import { useSidechat } from '../../mexerica/bot-topics/useSidechat'
+import { QuoteJumpContext, jumpToMessage } from '../../mexerica/chat-quote/jumpToMessage'
+import { QuoteBanner } from '../../mexerica/chat-quote/QuoteBanner'
+import { QuotePopover } from '../../mexerica/chat-quote/QuotePopover'
+import { ChatRewindScope } from '../../mexerica/chat/rewind/ChatRewind'
+import { PanelErrorBoundary } from '../../mexerica/error-recovery/PanelErrorBoundary'
+import { useBotChatPlan } from '../../mexerica/bot-plan/useBotChatPlan'
+import { heldMessageRows } from '../../mexerica/held-messages/heldMessageRows'
+import { useHeldMessages } from '../../mexerica/held-messages/useHeldMessages'
+import { useReplySuggestions } from '../../mexerica/next-prompt/replies'
+import { useReopenChatAtMark } from '../../mexerica/mark-unread/useReopenChatAtMark'
+import { useMethodProposalDock } from '../../mexerica/method-proposal/useMethodProposalDock'
+import { useChannelPluginPlans } from '../../mexerica/plugins/chatPlanRows'
+import { IncognitoSidePanel, IncognitoToggle } from '../../mexerica/private-room/Incognito'
+import {
+  postChannelVideo,
+  refuseVideo,
+} from '../../mexerica/responses-attachments/post-channel-video'
+import { useBotChatFailure } from '../../mexerica/turn-failure/useBotChatFailure'
+import { ChatTurnPauseSlot } from '../../mexerica/turn-pause/ChatTurnPauseSlot'
+import { BotWhatsappPane } from '../../mexerica/whatsapp/WhatsappPane'
+import { useChatWhereYouLeftOff } from '../../mexerica/where-you-left-off/ChatWhereYouLeftOff'
+import { makeAttachmentTurn } from '../agent/panel/attachments'
+import { ChatColumn } from '../agent/panel/ChatColumn'
+import { Composer } from '../agent/panel/Composer'
+import { composerDraftKey } from '../agent/panel/composerDrafts'
+import { FileDropZone } from '../agent/panel/FileDropZone'
+import { useConversationRead } from '../agent/panel/useConversationRead'
+import {
+  VisualizePromptContext,
+  useLocalPromptSeed,
+} from '../agent/visualize/visualizePromptContext'
+import { useAgentSessions } from '../sidebar/agentSessions'
+import { HeaderEdge } from '../ui/header-edge'
+import { toast } from '../ui/toast'
+
+import { botOfChannel, ownsBot } from './botChannel'
+import { BotDetailsPanel } from './BotDetails'
+import { ChannelEmptyState } from './ChannelEmptyState'
+import { ChannelMessages } from './ChannelMessages'
+import { ReplyingBanner } from './channelParts'
+import { consumeChannelSeed, useChannelSeed } from './channelSeed'
+import { ChannelTitlebar } from './ChannelTitlebar'
+import { GroupBotDetails } from './GroupBotDetails'
+import { OnboardingConnectorActions } from './OnboardingConnectorActions'
+import { openChannelAtPost } from './postJump'
+import { sendingPost, stillSending } from './sendingPosts'
+import { toolApprovalRows } from './toolApprovalRows'
+import { useBotChatCards } from './useBotChatCards'
+import { useBotChatQuestions } from './useBotChatQuestions'
+import { useBotComposerControls } from './useBotComposerControls'
+import { useBotDesktops } from './useBotDesktops'
+import { useBotTaskEntry } from './useBotTaskEntry'
+import { useBotChatFallback, useBotChatReconcile } from './useBotWork'
+import { useChannel } from './useChannel'
+import { useNamedBot } from './useNamedBot'
+import { useStickToBottom } from './useStickToBottom'
+
+import type { AgentMessageReply, AgentPersistedMessage, AgentTimelineEvent } from '../../api'
+import type { ComposerQuote, QuoteSelectionTarget } from '../../mexerica/chat-quote/contract'
+import type { UserInfo } from '../../types'
+import type { ComposerSend } from '../agent/panel/composerMentionChips'
+import type { AgentPromptSeed } from '../agent/panel/model'
+import type { TimelineRow } from './ChannelMessages'
+import type { ReactNode } from 'react'
+
+const EMPTY_MESSAGES: AgentPersistedMessage[] = []
+const EMPTY_EVENTS: AgentTimelineEvent[] = []
+const EMPTY_ROWS: TimelineRow[] = []
+
+export function ChannelPane({
+  teamId,
+  channelId,
+  user,
+  dockOpen,
+  visible = true,
+  incognitoForeground = true,
+  grip,
+  titlebarLeading,
+  titlebarClassName,
+  onOpenSession,
+  onOpenTask,
+  onOpenNuphosLink,
+  onOpenAgentSettings,
+}: {
+  teamId: string
+  channelId: string
+  user: UserInfo
+  dockOpen: boolean
+  visible?: boolean
+  incognitoForeground?: boolean
+  grip?: ReactNode
+  titlebarLeading?: ReactNode
+  titlebarClassName?: string
+  onOpenSession: (sessionId: string) => void
+  onOpenTask?: (sessionId: string) => void
+  onOpenNuphosLink?: (href: string, beside?: boolean) => boolean
+  /** Opens the settings where the team's computers and their agents are kept. */
+  onOpenAgentSettings?: () => void
+}) {
+  const { detail, chat, agents, refresh } = useChannel(teamId, channelId)
+  const externalBots = useExternalBots(teamId)
+  const bridgeBots = externalBots.links.filter((item) =>
+    item.conversations.some((grant) => grant.channel === channelId),
+  )
+  const externalDirect =
+    detail?.externalBotDirect ||
+    chat?.externalBotDirect ||
+    bridgeBots.some((bot) =>
+      bot.conversations.some((grant) => grant.channel === channelId && grant.kind === 'direct'),
+    )
+  const virtualAgents = bridgeBots.map((bot) => ({
+    id: bot.id,
+    sessionId: externalMention(bot.id),
+    title: bot.name,
+    name: bot.name,
+    ownerId: user.id,
+    externalLinkId: bot.id,
+  }))
+
+  // Mexerica: the Grok connection opens as a page of the chat; a link just made opens on it.
+  const [connectionPage, setConnectionPage] = useState<string>()
+  const [askedGrok, setAskedGrok] = useState<string>()
+  const showConnection =
+    bridgeBots.length > 0 &&
+    (connectionPage === channelId || freshCredential(channelId) !== undefined)
+  const grokWaiting = bridgeBots.some((item) =>
+    item.conversations.some(
+      (grant) =>
+        grant.channel === channelId &&
+        (grant.waiting ?? (item.seenAt === undefined && askedGrok === channelId)),
+    ),
+  )
+
+  useConversationRead(channelId, visible)
+  useReopenChatAtMark(channelId)
+  const unsent = useRef<{ key: string; id: string } | null>(null)
+  const externalPending = useRef(false)
+  const externalRequest = useRef<{ stamp: string; id: string } | undefined>(undefined)
+  const [restore, setRestore] = useState<AgentPromptSeed | null>(null)
+  const [sending, setSending] = useState<AgentPersistedMessage[]>([])
+  const [replying, setReplying] = useState<ComposerQuote | null>(null)
+  const [composer, setComposer] = useState<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const dropRef = useRef<((dt: DataTransfer) => void) | null>(null)
+  const title = chat ? chat.title || t('New Group Chat') : ''
+  const bot = externalDirect ? undefined : botOfChannel(chat)
+  const [named, openBot] = useNamedBot(bot)
+  const paneBot = bot ?? named?.bot
+  const botState = useSyncExternalStore(subscribeRuntimeStates, () => runtimeStateOf(bot))
+  const preparingFirstReply = runtimeTurnActive(botState)
+  const botOwned = ownsBot(teamId, bot, user.id, detail && agents)
+  const canKeepVideo = Boolean(bot && botOwned && detail && !detail.readOnly && !externalDirect)
+  const lent = { manage: onOpenAgentSettings, agents, id: channelId }
+  const controls = useBotComposerControls([teamId, bot, botOwned, user, refresh, lent], openBot)
+  // An agent's visualizations and follow-up chips seed this chat's composer.
+  // So does a page that opens this chat to ask something, such as a dashboard panel.
+  const asked = useChannelSeed(channelId)
+  const prompt = useLocalPromptSeed(
+    restore ?? asked,
+    () => (restore ? setRestore(null) : consumeChannelSeed(channelId)),
+    Boolean(detail && !detail.readOnly),
+    JSON.stringify([teamId, channelId]),
+  )
+  const { canOpenTask, earlier } = useBotTaskEntry(teamId, bot, botOwned)
+
+  useBotDesktops(teamId, channelId, bot, botState, botOwned)
+  const stored = detail?.messages ?? EMPTY_MESSAGES
+  const pending = stillSending(stored, sending)
+
+  if (pending !== sending) setSending(pending)
+  const messages = useMemo(
+    () => (pending.length === 0 ? stored : [...stored, ...pending]),
+    [stored, pending],
+  )
+
+  useBotChatReconcile(teamId, bot, channelId, messages)
+  const stickToBottom = useStickToBottom(scrollRef, composer)
+  const questions = useBotChatQuestions(
+    teamId,
+    bot,
+    botOwned,
+    detail?.questionsBotId ?? bot,
+    onOpenSession,
+    !messages.length,
+  )
+  const listedBot = useAgentSessions(teamId).data?.find((session) => session.sessionId === bot)
+  const approvals = toolApprovalRows(teamId, bot, botOwned, botState, listedBot?.approvalCards)
+  const cards = useBotChatCards(teamId, channelId, bot, canOpenTask, onOpenNuphosLink)
+  const topicQuestions = useTopicDecisionRows(teamId, bot && botOwned ? bot : undefined)
+  const fallbackBot = useBotChatFallback(teamId, channelId, bot, detail && agents, messages)
+  const events = detail?.timelineEvents ?? EMPTY_EVENTS
+  const held = useHeldMessages(teamId)
+  const heldRows = useMemo(
+    () => heldMessageRows(teamId, held, [channelId, bot]),
+    [teamId, held, channelId, bot],
+  )
+  const extraRows = useMemo(
+    () =>
+      questions.rows.length === 0 &&
+      approvals.length === 0 &&
+      cards.length === 0 &&
+      topicQuestions.length === 0 &&
+      heldRows.length === 0
+        ? EMPTY_ROWS
+        : [...questions.rows, ...approvals, ...cards, ...topicQuestions, ...heldRows],
+    [questions.rows, approvals, cards, topicQuestions, heldRows],
+  )
+
+  function focusComposer() {
+    requestAnimationFrame(() =>
+      composer?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus(),
+    )
+  }
+
+  const handleReply = useStableCallback((reply: AgentMessageReply) => {
+    setReplying(reply)
+    focusComposer()
+  })
+  const handleQuoteSelection = useStableCallback((selection: QuoteSelectionTarget) => {
+    setReplying({
+      id: selection.messageId,
+      authorName: selection.authorName || (bot && chat?.title.trim()) || t('Assistant'),
+      text: selection.text,
+      excerpt: true,
+    })
+    focusComposer()
+  })
+  const jumpToQuoted = useStableCallback((messageId: string) => {
+    jumpToMessage(messageId, {
+      scrollRoot: scrollRef.current,
+      onMissing: () => openChannelAtPost(channelId, messageId),
+    })
+  })
+  const sidechat = useSidechat({
+    teamId,
+    bot,
+    owned: botOwned,
+    channelId,
+    onOpenSession,
+    restore: (text) => setRestore({ text, filePaths: [], nonce: Date.now() }),
+  })
+  // Mexerica (MEP-1539): /sidechat goes to a new topic of the Bot, never to the Bot.
+  const send: ComposerSend = (text, filePaths, mentions, options) =>
+    sidechat.claims(text)
+      ? sidechat.send(text, filePaths)
+      : sendToChat(text, filePaths, mentions, options)
+  const sendToChat: ComposerSend = (text, filePaths, mentions, options) => {
+    const destination = chooseExternalDestination(
+      externalBots.links,
+      channelId,
+      (mentions ?? []).map(({ id }) => id),
+    )
+    let accepted: ReturnType<ComposerSend> = false
+
+    if (filePaths.some(videoPath)) {
+      accepted =
+        canKeepVideo && !destination.refused && !destination.link
+          ? sendVideo(text, filePaths, mentions)
+          : refuseVideo()
+    } else if (destination.refused || (externalDirect && !destination.link)) {
+      toast.error(t('This external Bot is unavailable in this conversation.'))
+    } else if (!destination.link) {
+      const posted = postDraft(text, filePaths, mentions, options)
+
+      options?.confirm?.(posted)
+      accepted = true
+    } else if (filePaths.length || replying || options?.mode === 'queue' || !text.trim()) {
+      toast.error(t('External Bots accept directed text only.'))
+    } else if (!externalPending.current) {
+      accepted = sendExternal(destination.link.id, text)
+    }
+
+    return accepted
+  }
+
+  async function sendVideo(...[text, paths, mentions]: Parameters<ComposerSend>) {
+    const sent = await postChannelVideo(paths, {
+      chatId: channelId,
+      teamId,
+      text: text.trim(),
+      mentions: mentions?.map(({ id }) => id),
+      replyTo:
+        replying?.excerpt && replying.id
+          ? { messageId: replying.id, text: replying.text }
+          : replying?.id,
+    })
+
+    if (sent) {
+      setReplying(null)
+      stickToBottom()
+      refresh()
+    }
+
+    return sent
+  }
+
+  async function sendExternal(id: string, text: string) {
+    const stamp = JSON.stringify([teamId, channelId, id, text])
+    const request =
+      externalRequest.current?.stamp === stamp ? externalRequest.current.id : crypto.randomUUID()
+
+    externalRequest.current = { stamp, id: request }
+    externalPending.current = true
+    try {
+      await bridgeCall(teamId, { kind: 'ask', id, channel: channelId, request, text: text.trim() })
+      externalRequest.current = undefined
+      setAskedGrok(channelId)
+      stickToBottom()
+      refresh()
+      void externalBots.refresh()
+
+      return true
+    } catch (error) {
+      toast.apiError(t('Could not send the message'), error)
+
+      return false
+    } finally {
+      externalPending.current = false
+    }
+  }
+
+  async function postDraft(...[text, paths, mentions, options]: Parameters<ComposerSend>) {
+    if (paths.some(videoPath)) {
+      refuseVideo()
+
+      return false
+    }
+    if (!text.trim() && paths.length === 0) return false
+    const reply = replying ?? undefined
+    const key = [reply?.id, text, ...paths].join('\n')
+    const id = unsent.current?.key === key ? unsent.current.id : crypto.randomUUID()
+    const files = paths.length
+      ? makeAttachmentTurn(text, paths, teamId, { previews: options?.imageThumbs })
+      : null
+
+    unsent.current = { key, id }
+    stickToBottom()
+    setReplying(null)
+    setSending((posts) => [
+      ...posts,
+      sendingPost(id, text, user, files?.optimisticPart(), mentions, reply),
+    ])
+    try {
+      const upload = files ? (await files.runUpload()).groupId : undefined
+
+      await api.agentPostChannelMessage(
+        channelId,
+        teamId,
+        text,
+        id,
+        upload,
+        mentions?.map((mention) => mention.id),
+        reply?.excerpt && reply.id ? { messageId: reply.id, text: reply.text } : reply?.id,
+      )
+    } catch (error) {
+      setSending((posts) => posts.filter((post) => post.id !== id))
+      toast.apiError(t('Could not send the message'), error)
+      if (!options?.confirm) setRestore({ text, filePaths: paths, nonce: Date.now() })
+      setReplying((current) => current ?? reply ?? null)
+
+      return false
+    }
+    unsent.current = null
+    refresh()
+
+    return true
+  }
+
+  // Mexerica: a message the Bot could not answer says why, with Try again (mexerica/turn-failure).
+  const failure = useBotChatFailure(
+    botState,
+    messages,
+    user.id,
+    detail && !detail.readOnly ? (text) => void postDraft(text, []) : undefined,
+  )
+  // Mexerica: a sent plugin plan is a line of the chat; one waiting for confirmation stays below.
+  const pluginPlans = useChannelPluginPlans(
+    {
+      teamId,
+      sessionId: channelId,
+      botId: bot ?? '',
+      visible,
+      responseRevision: `${messages.length}:${messages.at(-1)?.id ?? ''}`,
+    },
+    Boolean(bot && botOwned && detail && !detail.readOnly),
+  )
+  // Mexerica (MEX-2043): the Bot's checklist of its owner's private chat, as the server proves it theirs.
+  const botPlan = useBotChatPlan(
+    {
+      teamId,
+      channelId,
+      enabled: Boolean(bot && botOwned && detail && !detail.readOnly),
+      turnActive: preparingFirstReply,
+    },
+    messages,
+  )
+  // Mexerica (MEP-1777): what changed since the person last looked at this chat.
+  const leftOff = useChatWhereYouLeftOff({
+    teamId,
+    channelId,
+    bot,
+    userId: user.id,
+    visible,
+    detail,
+    runtimeState: botState,
+    questions: [...questions.rows, ...topicQuestions],
+    approvals,
+    plan: botPlan.ended,
+    scrollRef,
+  })
+  // Mexerica (MEP-1561): "Keep this way of working?" above the box of the person's own Bot chat.
+  const methodProposal = useMethodProposalDock({
+    teamId,
+    sessionId: channelId,
+    enabled: Boolean(visible && bot && botOwned && detail && !detail.readOnly),
+    active: preparingFirstReply,
+  })
+  // Mexerica (MEP-1770): what else waits for the person comes before suggested replies.
+  const replies = useReplySuggestions(teamId, channelId, messages, {
+    free:
+      Boolean(visible && bot && botOwned && detail && !detail.readOnly) &&
+      !replying &&
+      !methodProposal &&
+      !pluginPlans.pinned &&
+      approvals.length === 0 &&
+      topicQuestions.length === 0 &&
+      !questions.rows.some(({ key }) => key.startsWith('question-')),
+    working: preparingFirstReply,
+  })
+  const timelineRows = useMemo(
+    () =>
+      failure.length === 0 && pluginPlans.rows.length === 0 && botPlan.rows.length === 0
+        ? extraRows
+        : [...extraRows, ...failure, ...pluginPlans.rows, ...botPlan.rows],
+    [extraRows, failure, pluginPlans.rows, botPlan.rows],
+  )
+
+  return (
+    <FileDropZone target={dropRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <ChannelTitlebar
+        teamId={teamId}
+        channelId={channelId}
+        user={user}
+        channel={{ detail, chat, agents: [...agents, ...virtualAgents], refresh }}
+        externalDirect={externalDirect}
+        title={title}
+        bot={bot}
+        visible={visible}
+        dockOpen={dockOpen}
+        grip={grip}
+        leading={
+          <>
+            {titlebarLeading}
+            {bridgeBots.length > 0 ? (
+              <ExternalBotContext
+                channel={channelId}
+                bots={bridgeBots}
+                onOpen={() => setConnectionPage(channelId)}
+              />
+            ) : (
+              externalDirect && (
+                <span className="text-xs text-tertiary">{t('External Bot unavailable')}</span>
+              )
+            )}
+          </>
+        }
+        actions={bot && botOwned && <IncognitoToggle bot={bot} />}
+        className={titlebarClassName}
+        scrollRef={scrollRef}
+        onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}
+        onOpenNuphosLink={onOpenNuphosLink}
+        onOpenComputers={onOpenAgentSettings}
+      />
+      {bot && botOwned && (
+        <BotTopicStrip
+          teamId={teamId}
+          bot={bot}
+          botName={title}
+          current={channelId}
+          mainChatId={channelId}
+          onOpen={onOpenSession}
+        />
+      )}
+      {sidechat.dialog}
+      {showConnection ? (
+        <ExternalBotPage
+          teamId={teamId}
+          channel={channelId}
+          title={title}
+          bots={bridgeBots}
+          refresh={externalBots.refresh}
+          onOpenChat={onOpenSession}
+          onClose={() => {
+            forgetFreshCredential(channelId)
+            setConnectionPage(undefined)
+          }}
+        />
+      ) : (
+        <HeaderEdge className="relative flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div
+              ref={scrollRef}
+              data-quote-scroll-root=""
+              className="min-h-0 flex-1 overflow-y-auto scrollbar-thin pt-8 selectable"
+            >
+              {/* The column: one box, so its height says when anything below grows, and
+            the one width every row takes, the composer's own. */}
+              <ChatColumn>
+                {/* A Bot already writing its first message needs no introduction. */}
+                {detail && messages.length === 0 && !preparingFirstReply && !fallbackBot && (
+                  <ChannelEmptyState
+                    faces={detail.faces}
+                    title={title}
+                    bot={Boolean(bot)}
+                    banner={questions.banner}
+                    onOpenEarlier={
+                      earlier && bot ? () => (onOpenTask ?? onOpenSession)(bot) : undefined
+                    }
+                  />
+                )}
+                {detail && (
+                  <QuoteJumpContext.Provider value={jumpToQuoted}>
+                    <VisualizePromptContext.Provider value={prompt.actions}>
+                      <ChatRewindScope
+                        teamId={teamId}
+                        channelId={channelId}
+                        chat={detail}
+                        busy={preparingFirstReply}
+                        onChanged={refresh}
+                      >
+                        <ChannelMessages
+                          messages={messages}
+                          events={events}
+                          agents={agents}
+                          viewerId={user.id}
+                          teamId={teamId}
+                          onOpenBot={openBot}
+                          onOpenNuphosLink={onOpenNuphosLink}
+                          channelId={channelId}
+                          extraRows={timelineRows}
+                          fallbackBot={fallbackBot}
+                          onReply={detail.readOnly ? undefined : handleReply}
+                        />
+                      </ChatRewindScope>
+                    </VisualizePromptContext.Provider>
+                  </QuoteJumpContext.Provider>
+                )}
+                {pluginPlans.pinned}
+              </ChatColumn>
+            </div>
+            <QuotePopover
+              rootRef={scrollRef}
+              active={visible && Boolean(detail && !detail.readOnly)}
+              onQuote={handleQuoteSelection}
+            />
+            <ChatColumn className="@container">
+              {/* Inset the composer past the faces on both sides once the column is wide enough. */}
+              <div
+                ref={setComposer}
+                className="relative px-0 @[480px]:px-[2.375rem]"
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && replying && !event.defaultPrevented)
+                    setReplying(null)
+                }}
+              >
+                <ChatTurnPauseSlot
+                  teamId={teamId}
+                  chatId={channelId}
+                  group={!bot}
+                  visible={visible}
+                  revision={`${messages.length}:${String(preparingFirstReply)}`}
+                />
+                <Composer
+                  aboveStatus={
+                    <>
+                      {leftOff}
+                      {botPlan.strip}
+                      {replying ? (
+                        replying.excerpt ? (
+                          <QuoteBanner quote={replying} onCancel={() => setReplying(null)} />
+                        ) : (
+                          <ReplyingBanner reply={replying} onCancel={setReplying} />
+                        )
+                      ) : grokWaiting ? (
+                        <ExternalBotHint bots={bridgeBots} channel={channelId} />
+                      ) : (
+                        bot &&
+                        botOwned && (
+                          <OnboardingConnectorActions {...{ teamId, channelId, bot, send }} />
+                        )
+                      )}
+                    </>
+                  }
+                  queued={methodProposal}
+                  replies={replies}
+                  onSend={send}
+                  onStop={() => {}}
+                  readOnly={detail?.readOnly === true || (externalDirect && !bridgeBots.length)}
+                  pendingSeed={prompt.seed}
+                  onSeedConsumed={prompt.consumed}
+                  draftKey={composerDraftKey(teamId, channelId)}
+                  conversationLabel={title}
+                  dropRegisterRef={dropRef}
+                  mentionScope={{
+                    teamId,
+                    sessionId: channelId,
+                    only: { agents: [...agents, ...virtualAgents], selfId: user.id },
+                  }}
+                  placeholder={t('Message {name}', { name: title })}
+                  runtimeControl={controls.runtimeControl}
+                  modelSession={controls.modelSession}
+                  videoDestination={canKeepVideo ? { channelId } : 'blocked'}
+                />
+              </div>
+            </ChatColumn>
+          </div>
+          {bot && botOwned && (
+            <IncognitoSidePanel
+              teamId={teamId}
+              bot={bot}
+              conversationId={channelId}
+              foreground={visible && incognitoForeground}
+            />
+          )}
+          {paneBot && (
+            <PanelErrorBoundary
+              panel="bot-details"
+              variant="compact"
+              className="w-[300px] shrink-0"
+              resetKey={`${teamId}:${channelId}`}
+            >
+              <BotWhatsappPane
+                teamId={teamId}
+                bot={paneBot}
+                owned={bot ? botOwned : ownsBot(teamId, named?.bot, user.id, agents)}
+                runtime={paneBot === bot ? controls.runtime : undefined}
+              />
+            </PanelErrorBoundary>
+          )}
+          {bot && (
+            <PanelErrorBoundary
+              panel="bot-details"
+              variant="compact"
+              className="w-[300px] shrink-0"
+              resetKey={`${teamId}:${channelId}`}
+            >
+              <BotDetailsPanel
+                teamId={teamId}
+                bot={bot}
+                title={title}
+                agents={agents}
+                loading={!detail}
+                owned={botOwned}
+                botState={botState}
+                onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}
+                onEdited={refresh}
+                onOpenSession={onOpenSession}
+                onOpenLink={onOpenNuphosLink}
+                credentials={questions.credentials}
+                runtime={controls.runtime}
+              />
+            </PanelErrorBoundary>
+          )}
+          {!bot && (
+            <PanelErrorBoundary
+              panel="bot-details"
+              variant="compact"
+              className="w-[300px] shrink-0"
+              resetKey={`${teamId}:${channelId}`}
+            >
+              <GroupBotDetails
+                {...{ teamId, user, agents, refresh, named, onOpenSession, onOpenTask }}
+                onOpenLink={onOpenNuphosLink}
+              />
+            </PanelErrorBoundary>
+          )}
+        </HeaderEdge>
+      )}
+    </FileDropZone>
+  )
+}

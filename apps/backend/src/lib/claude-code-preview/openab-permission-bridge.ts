@@ -1,0 +1,387 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint-disable max-lines -- upstream permission bridge with the private topic relay hook */
+import { getSessionBypass } from '@/lib/agent/auto-mode/store'
+import { hasWaitingMessageFrom } from '@/lib/agent/pending-queue'
+import { requiresOwnerApprovalInMeeting } from '@/lib/meetings/restricted-profile'
+import { logEvent } from '@/lib/observability'
+import { renameAsks } from '@/mexerica/act-alone/rename'
+import { refuseExecution } from '@/mexerica/berga/permission'
+import { refuseReservedExecution } from '@/mexerica/reserved-bots/tools'
+import { ANSWER_TOPIC_QUESTION_TOOL } from '@/mexerica/bot-topics/relay-types'
+import { inDelegatedTask } from '@/mexerica/command-guard/delegated'
+import * as commandGuard from '@/mexerica/command-guard/guard'
+import { nativeCuaApprovalSummary, shownCuaInput } from '@/mexerica/computer-use/native-cua'
+import { answeredOption, permissionCall } from '@/mexerica/dispatched-tool/permission-name'
+import { permissionToolRisk } from '@/mexerica/outside-signals/permission-risk'
+
+import {
+  awaitPreviewDecision,
+  previewToolCall,
+  registerPreviewWait,
+  supersedePendingAgentPermissions,
+} from './decision-waiter'
+import { approvalCardOf, logSupersededPermission } from './openab-permission-card'
+import { askableInOwnerBotChat } from './owner-bot-chat'
+import {
+  allowOnce,
+  allowedUnattended,
+  alwaysAskDeniedText,
+  approvalOptionsForTool,
+  deniedOutcome,
+  isAlwaysAskTool,
+  unattendedDeniedText,
+  unattendedTurn,
+} from './unattended-permission'
+
+import type { PreviewDecision, PreviewToolCall, PreviewWait } from './decision-waiter'
+import type { OpenAbPermissionOutcome, OpenAbPermissionRequest } from './openab-acp-session'
+import type { wokenInOwnerBotChat } from './owner-bot-chat'
+import type { PreviewAgentUpdate } from './preview-agent-update'
+import type { KnownTool, UnattendedRun } from './unattended-permission'
+import type { RunPermissions } from '@/mexerica/automation-permissions/decide'
+import type { ReadPermissions } from '@/mexerica/berga/autonomy-read'
+
+// Keep the human decision inside OpenAB's ACP prompt deadline.
+export const OPENAB_PERMISSION_DECISION_TIMEOUT_MS = 2 * 60_000
+export const PERMISSION_TIMED_OUT_TEXT =
+  'Permission request timed out. Nothing ran. The person can still answer the card. Do not ask again in this turn.'
+const PERMISSION_CANCELLED_TEXT = 'Permission request was cancelled'
+const PERMISSION_SUPERSEDED_TEXT =
+  'Not run: a new message cancelled the pending approval. Ask again if you still want it.'
+
+type PermissionBridgeDeps = {
+  refuseExecution?: typeof refuseExecution
+  refuseReserved?: typeof refuseReservedExecution
+  renameAsks?: typeof renameAsks
+  getSessionBypass: (conversationId: string, userId: string) => Promise<boolean>
+  registerWait: (args: {
+    userId: string
+    sessionId: string
+    waitId?: string
+    kind: 'agent-permission'
+    ref: string
+    toolCall: PreviewToolCall
+    approvalCard?: NonNullable<PreviewWait['approvalCard']>
+    timeoutMs?: number
+    nativeCuaSummary?: NonNullable<PreviewWait['nativeCuaSummary']>
+  }) => Promise<PreviewWait>
+  awaitDecision: (
+    args: Parameters<typeof awaitPreviewDecision>[0] & { timeoutMs: number },
+  ) => Promise<{ timedOut: true; reason?: string } | { timedOut: false; decision: PreviewDecision }>
+  hasPendingMessages?: typeof hasWaitingMessageFrom
+  supersedePermissions?: typeof supersedePendingAgentPermissions
+  inOwnerBotChat?: typeof wokenInOwnerBotChat
+  delegated?: typeof inDelegatedTask
+}
+
+const defaultDeps: PermissionBridgeDeps = {
+  getSessionBypass,
+  refuseExecution,
+  renameAsks,
+  registerWait: registerPreviewWait,
+  awaitDecision: awaitPreviewDecision,
+  delegated: inDelegatedTask,
+}
+
+const cancelled = (): OpenAbPermissionOutcome => ({ outcome: { outcome: 'cancelled' } })
+
+export async function handleOpenAbPermissionRequest(
+  args: {
+    userId: string
+    conversationOwnerUserId?: string
+    conversationId: string
+    request: OpenAbPermissionRequest
+    /** What the call itself already said: codex-acp asks about an MCP call by its id alone. */
+    knownTool?: KnownTool
+    reads?: ReadPermissions
+    /** Mexerica (MEP-1790): the automation this turn runs, and what its owner lets it do alone. */
+    automation?: RunPermissions
+    emit: (frame: Record<string, unknown>) => void
+    handleTool: (update: Extract<PreviewAgentUpdate, { kind: 'tool' }>) => void
+    /** Stops waiting when the turn is stopped; the agent is then answered with a cancel. */
+    signal?: AbortSignal
+    /** Called with the decision before the agent is answered, so the continuation lands on the decider's stream. */
+    onDecision?: (decision: PreviewDecision) => void
+    /** The turn's run: a headless one has nobody in the app to approve its requests. */
+    run?: UnattendedRun
+  },
+  deps: PermissionBridgeDeps = defaultDeps,
+): Promise<OpenAbPermissionOutcome> {
+  const { request } = args
+  const unattended = unattendedTurn(args.run)
+  const toolCallId = request.toolCall.toolCallId
+
+  if (!toolCallId || request.options.length === 0) {
+    logEvent('warn', 'agent.openab_permission.cancelled', {
+      reason: toolCallId ? 'no_options' : 'missing_tool_call_id',
+      conversation_id: args.conversationId,
+    })
+
+    return cancelled()
+  }
+  const settleDenied = (
+    errorText: string,
+    answer: 'cancel' | 'reject' = 'cancel',
+  ): OpenAbPermissionOutcome => {
+    args.handleTool({
+      kind: 'tool',
+      toolCallId,
+      title: request.toolCall.title,
+      status: 'failed',
+      contentText: errorText,
+      revealed: true,
+    })
+    logEvent('info', 'agent.openab_permission.denied', {
+      conversation_id: args.conversationId,
+      tool_call_id: toolCallId,
+      reason: errorText,
+    })
+
+    return deniedOutcome(request.options, answer)
+  }
+
+  // Mexerica: shown as failed, or a runtime that ends its turn on a refusal (Antigravity) spins.
+  if (await deps.refuseExecution?.(args.conversationId, request.toolCall, args.knownTool))
+    return settleDenied('Permission denied', 'reject')
+  if (
+    await (deps.refuseReserved ?? refuseReservedExecution)(
+      args.conversationId,
+      request.toolCall,
+      args.knownTool,
+    )
+  )
+    return settleDenied('Permission denied', 'reject')
+  const bypass = await deps.getSessionBypass(
+    args.conversationId,
+    args.conversationOwnerUserId ?? args.userId,
+  )
+
+  const call = permissionCall(request.toolCall, args.knownTool)
+  const revealedTool = call.name
+  const guard = commandGuard.guardToolCall(revealedTool, call.input, request.toolCall)
+
+  commandGuard.recordGuardBlock(guard, 'permission_bridge')
+  // Work another conversation delegated sends nothing out on its own; unknown counts as delegated.
+  const outward =
+    guard.outward &&
+    unattended.headless &&
+    ((await deps.delegated?.(args.conversationId).catch(() => true)) ?? false)
+      ? guard.outward
+      : undefined
+  const guarded = guard.catastrophic || guard.risk === 'reflect' || outward !== undefined
+  const mustAsk =
+    guarded ||
+    isAlwaysAskTool(revealedTool) ||
+    (await deps
+      .renameAsks?.(
+        args.conversationId,
+        args.conversationOwnerUserId ?? args.userId,
+        revealedTool,
+        call.input,
+      )
+      .catch(() => true)) ||
+    (await requiresOwnerApprovalInMeeting(args.conversationId, revealedTool))
+  const effectiveBypass = bypass && !mustAsk
+  const shownInput = shownCuaInput(revealedTool, guard.input)
+  const summary = revealedTool === 'local_cua' ? nativeCuaApprovalSummary(guard.input) : undefined
+  const shownOptions = approvalOptionsForTool(request.options, mustAsk || call.dispatched)
+
+  const refusal = guard.refusal ?? outward?.advice
+
+  if (guarded && (refusal || !allowOnce(request.options)))
+    return settleDenied(refusal ?? commandGuard.GUARD_REFUSAL, 'reject')
+
+  args.handleTool({
+    kind: 'tool',
+    toolCallId,
+    title: request.toolCall.title,
+    status: 'pending',
+    ...(effectiveBypass ? {} : { revealed: true }),
+    ...(request.toolCall.rawInput === undefined ? {} : { rawInput: shownInput }),
+  })
+
+  const allow = (layer: string, reason: string): OpenAbPermissionOutcome => {
+    const allowed = allowOnce(request.options)
+
+    logEvent('info', 'agent.openab_permission.bypassed', {
+      conversation_id: args.conversationId,
+      tool_call_id: toolCallId,
+      allowed: Boolean(allowed),
+      layer,
+    })
+
+    args.emit({
+      type: 'authorization-decision',
+      toolCallId,
+      decision: allowed ? 'allow' : 'deny',
+      layer,
+      reason: allowed ? reason : 'The agent did not offer an allow option.',
+    })
+
+    return allowed ? { outcome: { outcome: 'selected', optionId: allowed.optionId } } : cancelled()
+  }
+
+  if (effectiveBypass) return allow('bypass', 'Full Access is enabled for this conversation.')
+  if (
+    !mustAsk &&
+    unattended.headless &&
+    args.run?.trace?.route === 'agent.thread' &&
+    revealedTool === ANSWER_TOPIC_QUESTION_TOOL
+  )
+    return allow(
+      'bot_topic_relay',
+      'The server only delivers a short answer to its original private topic.',
+    )
+  if (
+    !mustAsk &&
+    unattended.headless &&
+    allowedUnattended(request.toolCall, unattended.wokenChannelIds, args.knownTool)
+  )
+    return allow('unattended', 'An automatic turn may read, and reply where it was called.')
+
+  const alone =
+    !mustAsk && revealedTool === null && unattended.headless
+      ? await args.automation?.decide(request.toolCall)
+      : undefined
+
+  if (alone === true) return allow('automation', 'The owner allowed this in the automation.')
+
+  const leftOut = (unanswered: boolean) =>
+    void args.automation?.leftOut(request.toolCall, {
+      alwaysAsks: mustAsk || revealedTool !== null,
+      unanswered,
+    })
+
+  // Headless turns can only ask in the owner's Bot chat, or in a rehearsal the owner watches.
+  if (
+    unattended.failFast &&
+    !args.automation?.rehearsal &&
+    !(await askableInOwnerBotChat(args, deps.inOwnerBotChat))
+  ) {
+    leftOut(false)
+
+    return settleDenied(
+      commandGuard.unanswered(guard, () =>
+        mustAsk
+          ? alwaysAskDeniedText(call.shown.title)
+          : (alone ?? unattendedDeniedText(call.shown.title)),
+      ),
+      'reject',
+    )
+  }
+
+  const hasPendingMessages = deps.hasPendingMessages ?? hasWaitingMessageFrom
+  const pending = () => hasPendingMessages(args.userId, args.conversationId, args.userId)
+  const read = mustAsk ? null : await args.reads?.(args, pending).catch(() => null)
+
+  if (read && args.signal?.aborted) return cancelled()
+  if (read?.allowed === true)
+    return allow('berga_autonomy', 'The owner authorized this internal read.')
+  const approvalCard = approvalCardOf(call.shown, call.known, Boolean(read))
+  const risk = permissionToolRisk(
+    { sessionId: args.conversationId, userId: args.userId },
+    request.toolCall,
+    args.knownTool,
+  )
+  const offer =
+    mustAsk || revealedTool !== null ? undefined : args.automation?.offer(request.toolCall)
+  const wait = await deps.registerWait({
+    ...(read ? { waitId: read.waitId } : {}),
+    userId: args.userId,
+    sessionId: args.conversationId,
+    kind: 'agent-permission',
+    ref: toolCallId,
+    toolCall: {
+      ...previewToolCall(call.shown.title, shownInput),
+      ...risk,
+      ...read?.shown,
+      ...(offer ? { automation: offer } : {}),
+    },
+    ...(summary ? { nativeCuaSummary: summary } : {}),
+    approvalCard,
+    timeoutMs: OPENAB_PERMISSION_DECISION_TIMEOUT_MS,
+  })
+
+  const conversationOwnerUserId = args.conversationOwnerUserId ?? args.userId
+  const supersedePermissions = deps.supersedePermissions ?? supersedePendingAgentPermissions
+
+  // Only the person whose turn this is supersedes it; an agent's message waits its turn.
+  if (
+    approvalCard.chatClosable &&
+    (await hasPendingMessages(conversationOwnerUserId, args.conversationId, args.userId))
+  ) {
+    const superseded = await supersedePermissions({
+      userId: args.userId,
+      sessionId: args.conversationId,
+      waitId: wait.waitId,
+    })
+
+    if (!deps.supersedePermissions) await awaitPreviewDecision({ ...wait, timeoutMs: 0 })
+
+    logSupersededPermission(wait, conversationOwnerUserId, superseded)
+
+    return settleDenied(PERMISSION_SUPERSEDED_TEXT)
+  }
+
+  args.emit({
+    type: 'authorization-decision',
+    toolCallId,
+    decision: 'require_auth',
+    layer: 'openab_acp',
+  })
+  args.emit({
+    type: 'tool-approval-request',
+    toolCallId,
+    approvalId: `openab:${wait.waitId}`,
+    source: 'openab',
+    explainable: true,
+    ...(summary ? { hasNativeCuaSummary: true } : {}),
+    ...risk,
+    ...(offer ? { automation: offer } : {}),
+    options: shownOptions,
+  })
+
+  const resolved = await deps.awaitDecision({
+    userId: args.userId,
+    sessionId: args.conversationId,
+    waitId: wait.waitId,
+    timeoutMs: OPENAB_PERMISSION_DECISION_TIMEOUT_MS,
+    ...(args.signal ? { signal: args.signal } : {}),
+  })
+
+  if (resolved.timedOut || args.signal?.aborted) {
+    if (!resolved.timedOut || resolved.reason !== 'timeout')
+      return settleDenied(PERMISSION_CANCELLED_TEXT)
+    leftOut(true)
+
+    // A headless turn nobody answered goes on and says it was not run.
+    return settleDenied(PERMISSION_TIMED_OUT_TEXT, unattended.refusal)
+  }
+  args.onDecision?.(resolved.decision)
+  const { payload } = resolved.decision
+
+  if (read?.waitId === wait.waitId)
+    await read
+      .observe(payload, () => deps.getSessionBypass(args.conversationId, args.userId))
+      .catch(() => null)
+  if (read && args.signal?.aborted) return settleDenied(PERMISSION_CANCELLED_TEXT)
+  if (payload.decision !== 'approved') {
+    if (payload.reason === 'superseded_by_user_message')
+      return settleDenied(PERMISSION_SUPERSEDED_TEXT)
+
+    // A person's deny carries no reason; abandoned waits (runtime Stop, supersede,
+    // OpenAB's own cancel) always do.
+    return payload.reason === undefined
+      ? settleDenied('Permission denied', unattended.refusal)
+      : settleDenied(PERMISSION_CANCELLED_TEXT)
+  }
+  const selected =
+    payload.selectedOptionId === undefined
+      ? allowOnce(shownOptions)
+      : answeredOption(request.options, shownOptions, payload.selectedOptionId, call.dispatched)
+
+  return selected
+    ? { outcome: { outcome: 'selected', optionId: selected.optionId } }
+    : settleDenied('Permission denied')
+}

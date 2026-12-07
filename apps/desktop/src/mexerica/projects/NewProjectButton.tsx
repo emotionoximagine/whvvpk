@@ -1,0 +1,29 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import { FolderGit2 } from 'lucide-react'
+
+import { Button } from '../../components/ui/button'
+import { t } from '../../i18n'
+
+import { openProjectPage } from './project-page'
+import { useProjectsEnabled } from './queries'
+
+/** In Add project: a team project with GitHub repositories, when the server keeps them. */
+export function NewProjectButton({ teamId, onOpen }: { teamId: string; onOpen: () => void }) {
+  const enabled = useProjectsEnabled(teamId)
+
+  if (!enabled) return null
+
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() => {
+        onOpen()
+        openProjectPage(teamId)
+      }}
+    >
+      <FolderGit2 className="size-3.5" />
+      {t('GitHub project')}
+    </Button>
+  )
+}

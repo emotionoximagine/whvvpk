@@ -1,0 +1,9 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+# Placeholder values for lint and schema checks only.
+backend:
+  url: https://api.example.com
+storage:
+  url: https://storage.example.com
+email:
+  resendApiKey: ci-placeholder
+  from: Nuphos <noreply@example.com>

@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:e2b9ed1489ed2a0e2e9ac2aeb3410748d9f68ffe6891a003d7ada6fc65e54901",
+  "claims": [
+    {
+      "id": "claim_0fb67d3f6f014ab28986bd86cbe567c8",
+      "statement": "bun run dev starts the local docker compose stack, the backend with hot reload and Desktop, enforces one launcher per instance, renders a dashboard with stall checks, and kills every process group it started on exit.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev.ts",
+          "version": "repo-file-v1:sha256:fd780f2541baba801c3145ff81a7dfc47ff5e1bb8c29134fe7ffe5be4aabc68c"
+        }
+      ]
+    },
+    {
+      "id": "claim_f795a13bf142485fa09be6ee31332dc5",
+      "statement": "The dev data plane is deploy/compose's mongo, rustfs and runtime with the dev override, shared by all worktrees, left running on quit and wiped by bun run dev:reset.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/compose/docker-compose.dev.yml#L1-L17",
+          "version": "repo-lines-v1:sha256:54dbb0f7d60dd846992c548426a0f922e1e645fc6e5e763814e9ca4730369a42:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyYzc5ZDE0ODEwNDcxMDEyY2MwYjdjOTQzMWFmMjI0ZTc3ZGNlMTQ0Njc5MWVjMzBmMzExMTYyNDRjNzE0NDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzMDQ2MzNhYWU2NDRhNmE1OGQxMzg5MGZiMWJhOTZhZDU3NWNkM2ViYTRjZDAxMjZhNGU1MTU5NjhhOGZiNjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://scripts/dev-stack.ts#L1-L3",
+          "version": "repo-lines-v1:sha256:95286c1e76c1f48e8bb33450aa63e5d604e2152be4125ca232bcd34adedd6d62:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTFiNjliY2U0ODIyNWIyOTJlNGU1ODdmM2VkMmQ0Y2Y1MzEyNzdlMTQyZWFhZDcwZWMyOTA5MmRhN2Y2OThiNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjU5YjNiZTA1MDliYWRlYzJhZDk4NjVkNDI0MDgwNTAzNDVkNjQzMjM4NGRjYTRjN2RjNjRlMDJjYzJlYTBlYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTI0NWQ2MzljNTdkZGM2ZDYyZWE5MTAwN2I3ZTc5N2ZkY2NmYTFlNzllMWE1NjQzNmNjYjVhNGE5YjA0OTZjNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e2f6ff10eccb44fbaaae3a9b56d1dbe5",
+      "statement": "One launcher per instance key is enforced by a loopback listener lease that the OS releases on exit, and each instance writes a record used by dev:instances.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev-instance.ts",
+          "version": "repo-file-v1:sha256:2d76cc026178e1ebbf7ad0d261d2de93e1adc7108f77e91b75a8e12d4d36266a"
+        }
+      ]
+    },
+    {
+      "id": "claim_a11c0dc99a52407f85e8bd433078ccf7",
+      "statement": "Dev ports are reserved immediately with exclusive-create lock files so parallel worktrees never pick the same port, with stale locks stolen.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev-ports.ts#L2-L16",
+          "version": "repo-lines-v1:sha256:7a5bcedc0d0ee8f5c676d96d6a4e5baf46d91b9ddc5a522e62a891addacc3805:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkMWVlMTQ3OGVjNTIyZWNjYzA0YTUyZmY5MTJhZjM3ZWZiOGM5NDgzNmEzY2RiYjMzZjk4OWY3NWU1ZDE4MjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoxLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhZGIzNzVhOWY0MTFjZGQxYThmZmUyMTllYTc2YmQ4ZGVkOTk1Y2I2MTliNTc2YjkxMTcyOWZhZTgwMjQzNWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzMzAzNWI2YzM3MmYzNDE3MTRlOTEzYzMzY2QyNzMwMjM0NjAzODI5NjkxNGIzNTE0MmM4YWVlZjYyYmMzZjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_082b48e1febf492587341daeb7347850",
+      "statement": "The dev backend runs in its own process group with its log parsed into dashboard state, and retries on a fresh port after an EADDRINUSE race.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev-backend.ts#L1-L8",
+          "version": "repo-lines-v1:sha256:f34a7c5acc4ca7f2d0960d7d09333d0b6f233c59f123a1e19b29a647443b74b9:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDJiYmJmNDI3YTYzYmQ0Mzg4MjVkYjkwZTgzZDY0NjA2Y2RmNmRjMzgwZTZlMjk3YjVkYmFjOTk1MGE2ZjA0YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjhjMTVjM2I1NDU2MTExMDk2ZTBjYTg5OTY3MjBhM2M2ZWE5NzE1OGIxYzk3Nzg4YTYwMGUwN2I0NzVhNGE0NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjNjNzM5Yzc2ZGNiNWIyMTQ0NjE3MTUwODU4OWVmZTY2YjRmMGE3MTNlZmE1MjI1NGUwNjdlYjkzMzc2NjQzNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3dbb72d08bee49fca9c36718f1ae23c0",
+      "statement": "A local backend is exposed through the machine's named tunnel or a per-run quick tunnel because remote agent sandboxes fetch credentials from the backend by URL.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev-tunnel.ts#L1-L8",
+          "version": "repo-lines-v1:sha256:d209c6a453a5b03037d3d21e4c8d21123fee24352b90ac66dc63e81cbba9a974:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjM3ZTVmN2UxNGYxYjc4MjMwM2Q3OTczYzhlODBkZDI0OGEzYzc2YTgzYWUzYjJhYjA1MzZmMzQ2ZGEzMGY0YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzRjMDZhMTNjYWJkOWNiNDY2ZjlmNzYxMTQxODBlYmJjYWIxMmRmMmRmNThhNTcyNWM5MDg4OWUyODU5ODM2MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_55920a31986b461b89f748c44117100b",
+      "statement": "Desktop is launched by the dev launcher with NUPHOS_API_URL set to the local backend.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev-desktop.ts",
+          "version": "repo-file-v1:sha256:44d7cf126c25e36030af1ad7cc6270c6a00d3ae42b59c1a2552bae2cd6a0e569"
+        }
+      ]
+    },
+    {
+      "id": "claim_28388ba16a4c48579beb692a3d18e34d",
+      "statement": "The dev-stack CLI provides stop, reset, logs, ps, login, runtime-password and instances commands.",
+      "evidence": [
+        {
+          "resource": "repo://package.json",
+          "version": "repo-file-v1:sha256:4959ead2de83a8b55efeea73d3a3d776b8e9bfd131e5253002dfe3250ff071f0"
+        },
+        {
+          "resource": "repo://scripts/dev-stack-cli.ts",
+          "version": "repo-file-v1:sha256:ae74500633cea252d1188fd1e723d2902ec2d9b964a301b742c852093c04a085"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5cfb0337ab298fbcea4cd6cb6281192",
+      "statement": "The root check:layers command runs the layer import scanner.",
+      "evidence": [
+        {
+          "resource": "repo://package.json",
+          "version": "repo-file-v1:sha256:4959ead2de83a8b55efeea73d3a3d776b8e9bfd131e5253002dfe3250ff071f0"
+        },
+        {
+          "resource": "repo://scripts/check-layer-imports.mjs",
+          "version": "repo-file-v1:sha256:1a4e9648db1c9c7c8b542ce6825bdcea6a32a17fd3cb825cdc9136f1ba30b639"
+        }
+      ]
+    },
+    {
+      "id": "claim_d3effaf8a90884ee7bf6155caa575ee0",
+      "statement": "The root check:path-case command scans Git-tracked paths.",
+      "evidence": [
+        {
+          "resource": "repo://package.json",
+          "version": "repo-file-v1:sha256:4959ead2de83a8b55efeea73d3a3d776b8e9bfd131e5253002dfe3250ff071f0"
+        },
+        {
+          "resource": "repo://scripts/check-path-case.mjs",
+          "version": "repo-file-v1:sha256:911049c97e6078d796a6698398fa4691802b5f19705335abffc6e34be68c69ff"
+        }
+      ]
+    },
+    {
+      "id": "claim_a2e03a4397430628b4d9cd5250a37191",
+      "statement": "The dev-stack CLI provides stop, reset, logs, ps, login, runtime-password and instances commands.",
+      "evidence": [
+        {
+          "resource": "repo://package.json",
+          "version": "repo-file-v1:sha256:4959ead2de83a8b55efeea73d3a3d776b8e9bfd131e5253002dfe3250ff071f0"
+        },
+        {
+          "resource": "repo://scripts/dev-stack-cli.ts",
+          "version": "repo-file-v1:sha256:ae74500633cea252d1188fd1e723d2902ec2d9b964a301b742c852093c04a085"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

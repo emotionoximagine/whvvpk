@@ -1,0 +1,27 @@
+{
+  "outputStyle": "Concise",
+  "fastMode": true,
+  "disableArtifact": true,
+  "permissions": {
+    "allow": [
+      "mcp__nuphos-tools__memory_get",
+      "mcp__nuphos-tools__channel_read",
+      "mcp__nuphos-tools__channel_post",
+      "mcp__nuphos-tools__message_react"
+    ]
+  },
+  "hooks": {
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/skills/_runtime/scripts/oom-hint.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Berga on the Bots list (MEP-657). Same words as Desktop. -->
+<resources>
+    <string name="mexerica_berga_needs_computer">Nécessite un ordinateur pour discuter</string>
+    <string name="mexerica_berga_delegates">Délègue le travail à vos Bots</string>
+    <string name="mexerica_berga_chat">Discuter avec Berga</string>
+    <string name="mexerica_berga_handoff_approved">Transfert approuvé</string>
+    <string name="mexerica_berga_bot_created">Bot créé</string>
+    <string name="mexerica_berga_create_title">Créer %1$s ?</string>
+    <string name="mexerica_berga_create_body">Le Bot est créé sans connexions. Vous choisirez ensuite ce qu’il peut atteindre, dans ses réglages.</string>
+    <string name="mexerica_berga_cancel">Annuler</string>
+    <string name="mexerica_berga_create_bot">Créer le Bot</string>
+    <string name="mexerica_berga_needs_computer_title">Berga a besoin d’un ordinateur</string>
+    <string name="mexerica_berga_open_failed">Impossible d’ouvrir Berga</string>
+    <string name="mexerica_berga_answer_failed">Impossible de répondre à la proposition</string>
+    <string name="mexerica_berga_ok">OK</string>
+    <string name="mexerica_berga_proposals">Propositions</string>
+    <string name="mexerica_berga_handoff_kind">Transfert entre Bots</string>
+    <string name="mexerica_berga_specialist_kind">Nouveau spécialiste</string>
+    <string name="mexerica_berga_pass_to">Transmettre à %1$s</string>
+    <string name="mexerica_berga_approve_handoff">Approuver le transfert</string>
+    <string name="mexerica_berga_create_without">Créer sans connexions</string>
+    <string name="mexerica_berga_not_now">Plus tard</string>
+    <string name="mexerica_berga_open_origin">Ouvrir la conversation d’origine</string>
+    <string name="mexerica_berga_needs_you">Vous attend</string>
+    <string name="mexerica_berga_untitled">Sans titre</string>
+    <string name="mexerica_berga_open">Ouvrir</string>
+    <plurals name="mexerica_berga_waiting">
+        <item quantity="one">%1$d demande en attente de votre décision</item>
+        <item quantity="many">%1$d demandes en attente de votre décision</item>
+        <item quantity="other">%1$d demandes en attente de votre décision</item>
+    </plurals>
+    <string name="mexerica_berga_orders">Demandes</string>
+    <string name="mexerica_berga_delegated">Demandes déléguées</string>
+    <string name="mexerica_berga_permissions">Les prochaines étapes utilisent les autorisations actuelles de chaque Bot. Reprendre ne valide aucune action.</string>
+    <string name="mexerica_berga_final">L’annulation est définitive. Le travail terminé est conservé.</string>
+    <string name="mexerica_berga_progress">En cours</string>
+    <string name="mexerica_berga_pausing">Mise en pause</string>
+    <string name="mexerica_berga_paused">En pause</string>
+    <string name="mexerica_berga_steps">Étapes</string>
+    <string name="mexerica_berga_pending">En attente</string>
+    <string name="mexerica_berga_starting">Démarrage</string>
+    <string name="mexerica_berga_running">En cours</string>
+    <string name="mexerica_berga_waiting_step">En attente</string>
+    <string name="mexerica_berga_uncertain">État à confirmer</string>
+    <string name="mexerica_berga_hold">Les prochaines étapes sont en pause. Celles déjà envoyées peuvent continuer.</string>
+    <string name="mexerica_berga_saved">Progression enregistrée.</string>
+    <string name="mexerica_berga_result">Reprenez pour recevoir le résultat.</string>
+    <string name="mexerica_berga_sent">Toutes les étapes ont déjà été envoyées.</string>
+    <string name="mexerica_berga_pause">Suspendre les prochaines étapes</string>
+    <string name="mexerica_berga_resume">Reprendre la demande</string>
+    <string name="mexerica_berga_stop">Annuler la demande</string>
+    <string name="mexerica_berga_back">Retour</string>
+    <string name="mexerica_berga_update_failed">Impossible de mettre à jour la demande</string>
+    <string name="mexerica_berga_full">Aucune place disponible. La demande reste en pause. Réessayez plus tard.</string>
+</resources>

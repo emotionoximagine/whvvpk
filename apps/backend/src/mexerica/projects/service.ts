@@ -1,0 +1,148 @@
+// What the routes do with projects (MEP-500), kept apart from Hono so it is tested without HTTP.
+import { randomUUID } from 'node:crypto'
+
+import { AppError } from '@/lib/errors'
+
+import { canCreateProject, canEditProject, canSeeProject } from './access'
+import { folderFor, homeFolder, keptRepos } from './schema'
+
+import type { CreateProject, ProjectDoc, UpdateProject } from './schema'
+import type { ProjectStore } from './store'
+import type { NuphosTeamRole } from '@/lib/identity/types'
+
+export type ProjectActor = { teamId: string; userId: string; role: NuphosTeamRole }
+
+export type ProjectDeps = {
+  store: ProjectStore
+  /** The ids of the team's current members. */
+  memberIds: (teamId: string) => Promise<string[]>
+  now: () => Date
+  /** Drops the layouts of people who no longer see a changed project (MEP-625). */
+  keepAreaOfViewers?: (project: ProjectDoc) => Promise<void>
+  /** Drops a deleted project's notebook (MEP-501). */
+  removeNotes?: (teamId: string, projectId: string) => Promise<void>
+}
+
+export function serializeProject(doc: ProjectDoc, actor: ProjectActor) {
+  return {
+    id: doc._id,
+    name: doc.name,
+    ...(doc.category !== undefined ? { category: doc.category } : {}),
+    folder: homeFolder(doc.folder),
+    ...(doc.driveFolder !== undefined ? { driveFolder: doc.driveFolder } : {}),
+    repos: doc.repos.map((repo) => ({ ...repo, useWithBots: repo.useWithBots !== false })),
+    instructions: doc.instructions,
+    visibility: doc.visibility,
+    memberIds: doc.visibility === 'members' ? doc.memberIds : [],
+    createdBy: doc.createdBy,
+    canEdit: canEditProject(doc, actor.userId, actor.role),
+    revision: doc.revision,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  }
+}
+
+const notFound = () => new AppError(404, 'project_not_found', 'Project not found')
+
+async function checkedMembers(deps: ProjectDeps, teamId: string, ids: string[]) {
+  const unique = [...new Set(ids)]
+
+  if (unique.length === 0) return unique
+  const team = new Set(await deps.memberIds(teamId))
+
+  if (unique.some((id) => !team.has(id)))
+    throw new AppError(400, 'project_member_unknown', 'Everyone listed must be in the team')
+
+  return unique
+}
+
+export async function listProjects(deps: ProjectDeps, actor: ProjectActor) {
+  const docs = await deps.store.list(actor.teamId)
+
+  return docs
+    .filter((doc) => canSeeProject(doc, actor.userId))
+    .map((doc) => serializeProject(doc, actor))
+}
+
+export async function readProject(deps: ProjectDeps, actor: ProjectActor, id: string) {
+  const doc = await deps.store.get(actor.teamId, id)
+
+  if (!doc || !canSeeProject(doc, actor.userId)) throw notFound()
+
+  return doc
+}
+
+export async function createProject(deps: ProjectDeps, actor: ProjectActor, input: CreateProject) {
+  if (!canCreateProject(actor.role))
+    throw new AppError(403, 'forbidden', 'Viewers cannot create projects')
+  const memberIds =
+    input.visibility === 'members' ? await checkedMembers(deps, actor.teamId, input.memberIds) : []
+  const base = folderFor(input.name)
+  const now = deps.now()
+
+  for (let n = 1; n <= 20; n++) {
+    const doc: ProjectDoc = {
+      _id: randomUUID(),
+      teamId: actor.teamId,
+      name: input.name,
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      folder: n === 1 ? base : `${base}-${String(n)}`,
+      ...(input.driveFolder !== undefined ? { driveFolder: input.driveFolder } : {}),
+      repos: keptRepos(input.repos),
+      instructions: input.instructions,
+      visibility: input.visibility,
+      memberIds,
+      createdBy: actor.userId,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    if (await deps.store.insert(doc)) return doc
+  }
+  throw new AppError(409, 'project_folder_taken', 'Too many projects share this name')
+}
+
+export async function updateProject(
+  deps: ProjectDeps,
+  actor: ProjectActor,
+  id: string,
+  input: UpdateProject,
+) {
+  const current = await readProject(deps, actor, id)
+
+  if (!canEditProject(current, actor.userId, actor.role))
+    throw new AppError(403, 'forbidden', 'Only its maker or an administrator changes a project')
+  const { expectedRevision, memberIds, repos, ...rest } = input
+  const visibility = rest.visibility ?? current.visibility
+  const members =
+    visibility === 'members'
+      ? await checkedMembers(deps, actor.teamId, memberIds ?? current.memberIds)
+      : []
+  const saved = await deps.store.update(
+    actor.teamId,
+    id,
+    expectedRevision,
+    {
+      ...rest,
+      ...(repos ? { repos: keptRepos(repos, current.repos) } : {}),
+      memberIds: members,
+    },
+    deps.now(),
+  )
+
+  if (!saved)
+    throw new AppError(409, 'project_changed', 'The project changed elsewhere; refresh and retry')
+  await deps.keepAreaOfViewers?.(saved)
+
+  return saved
+}
+
+export async function deleteProject(deps: ProjectDeps, actor: ProjectActor, id: string) {
+  const current = await readProject(deps, actor, id)
+
+  if (!canEditProject(current, actor.userId, actor.role))
+    throw new AppError(403, 'forbidden', 'Only its maker or an administrator deletes a project')
+  await deps.store.remove(actor.teamId, id)
+  await deps.removeNotes?.(actor.teamId, id)
+}

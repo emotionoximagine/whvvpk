@@ -1,0 +1,353 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { createLiveDirect } from './live-actions.ts'
+
+import { readFocus } from './confirm-policy.ts'
+import type { AxFacts } from './confirm-policy.ts'
+import type { LiveDirectStep } from './live-actions.ts'
+import type { CaptureAdmission, Surface } from './safety-gate.ts'
+import type { ResolvedQuickApp } from './quick-runner-types.ts'
+import type { CuaGateResult, SkybergaGrant } from '../../../../../../packages/skyberga/src/v1.3.ts'
+
+const grant = (mode: SkybergaGrant['mode'] = 'act'): SkybergaGrant => ({
+  userId: 'owner',
+  conversationId: 'chat',
+  deviceId: 'mac',
+  sessionId: 'session',
+  generation: 1,
+  mode,
+})
+const notes: Surface = {
+  appPid: 40,
+  windowId: 41,
+  identity: 'notes-41',
+  bundleId: 'com.apple.Notes',
+  appName: 'Notes',
+  windowTitle: 'Groceries',
+  category: 'ordinary',
+  focused: true,
+}
+const installed: Record<string, ResolvedQuickApp> = {
+  safari: { name: 'Safari', bundleId: 'com.apple.Safari', sensitive: false, ownApp: false },
+  '1password': {
+    name: '1Password',
+    bundleId: 'com.1password.1password',
+    sensitive: true,
+    ownApp: false,
+  },
+  mexerica: {
+    name: 'Mexerica',
+    bundleId: 'computer.mexerica.desktop',
+    sensitive: false,
+    ownApp: true,
+  },
+  paypal: { name: 'PayPal', bundleId: 'com.paypal.PayPal', sensitive: false, ownApp: false },
+}
+
+function rig(
+  options: {
+    surface?: Surface | null
+    admission?: CaptureAdmission
+    key?: CuaGateResult
+    executor?: 'sent' | 'refused' | 'unknown'
+    running?: string[]
+    focus?: AxFacts | null
+    /** What was asked for never shows on the screen. */
+    nothingSeen?: boolean
+    page?: () => { url: string }
+    onTrace?: () => void
+    /** How long each reading of the window takes. */
+    traceMs?: number
+  } = {},
+) {
+  const sent: unknown[] = []
+  const cut: unknown[] = []
+  const opened: string[] = []
+  const urls: string[] = []
+  let surface = options.surface === undefined ? notes : options.surface
+  const shows = (next: Partial<Surface>) => {
+    if (surface && !options.nothingSeen) surface = { ...surface, ...next }
+  }
+  const run = createLiveDirect({
+    platform: 'darwin',
+    current: () => true,
+    checkCapture: () =>
+      options.admission ?? {
+        kind: 'allowed',
+        surface: surface ?? { appPid: 1, windowId: 1, identity: 'none' },
+      },
+    checkKey: () => options.key ?? { kind: 'allowed' },
+    surface: () => surface,
+    focus: () =>
+      options.focus === undefined ? { role: 'AXTextArea', title: 'Note' } : options.focus,
+    page: () => options.page?.() ?? null,
+    trace: async (_grant, _target, signal) => {
+      options.onTrace?.()
+      signal.addEventListener('abort', () => cut.push(signal.reason))
+      if (options.traceMs) await new Promise((resolve) => setTimeout(resolve, options.traceMs))
+
+      return String(options.nothingSeen ? 0 : sent.length)
+    },
+    sendWindow: async (_grant, input, target) => {
+      sent.push({ input, target })
+
+      return options.executor ?? 'sent'
+    },
+    apps: {
+      resolve: async (name) => installed[name.toLowerCase()] ?? null,
+      resolveBundle: (bundleId) =>
+        Object.values(installed).find((app) => app.bundleId === bundleId) ?? null,
+      running: async (app) => (options.running ?? ['com.apple.Safari']).includes(app.bundleId),
+      open: async (app) => {
+        opened.push(app.bundleId)
+        shows({ bundleId: app.bundleId, appName: app.name })
+      },
+    },
+    openExternal: async (url) => {
+      urls.push(url)
+      shows({ windowTitle: url })
+    },
+  })
+  const signal = new AbortController().signal
+
+  return {
+    sent,
+    cut,
+    opened,
+    urls,
+    run: (step: LiveDirectStep, mode: SkybergaGrant['mode'] = 'act') =>
+      run(step, grant(mode), signal),
+  }
+}
+
+test('each Live step runs right away on the happy path', async () => {
+  const r = rig()
+
+  assert.equal(await r.run({ action: 'keys', keys: 'return' }), 'done')
+  assert.equal(await r.run({ action: 'keys', keys: 'cmd+v' }), 'done')
+  assert.equal(await r.run({ action: 'window_scroll', direction: 'down', amount: 3 }), 'done')
+  assert.equal(await r.run({ action: 'open_app', app: 'Safari' }), 'done')
+  assert.equal(await r.run({ action: 'open_app', app: 'com.apple.Safari' }), 'done')
+  assert.equal(await r.run({ action: 'switch_app', app: 'Safari' }, 'background'), 'done')
+  assert.equal(await r.run({ action: 'open_url', url: 'https://example.com/docs' }), 'done')
+  const target = { appPid: 40, windowId: 41, surfaceIdentity: 'notes-41' }
+
+  assert.deepEqual(r.sent, [
+    { input: { action: 'live_keys', keys: 'return' }, target },
+    { input: { action: 'live_keys', keys: 'cmd+v' }, target },
+    { input: { action: 'window_scroll', direction: 'down', amount: 3 }, target },
+  ])
+  assert.deepEqual(r.opened, ['com.apple.Safari', 'com.apple.Safari', 'com.apple.Safari'])
+  assert.deepEqual(r.urls, ['https://example.com/docs'])
+})
+
+test('system keys that lock, log out or force quit never reach the executor', async () => {
+  const r = rig()
+
+  for (const keys of ['ctrl+cmd+q', 'cmd+shift+q', 'cmd+opt+shift+q', 'cmd+opt+escape', 'power'])
+    assert.equal(await r.run({ action: 'keys', keys }), 'invalid_request', keys)
+  assert.equal(r.sent.length, 0)
+})
+
+test('cmd+q with Mexerica in front is refused before any key is sent', async () => {
+  const own = { ...notes, bundleId: 'computer.mexerica.desktop', appName: 'Mexerica' }
+
+  for (const surface of [own, { ...own, bundleId: 'computer.mexerica.desktop.helper' }]) {
+    const r = rig({ surface })
+
+    assert.equal(await r.run({ action: 'keys', keys: 'cmd+q' }), 'protected_app')
+    assert.equal(
+      await r.run({ action: 'window_scroll', direction: 'up', amount: 1 }),
+      'protected_app',
+    )
+    assert.equal(r.sent.length, 0)
+  }
+  const r = rig()
+
+  assert.equal(await r.run({ action: 'open_app', app: 'Mexerica' }), 'protected_app')
+  assert.equal(
+    await r.run({ action: 'switch_app', app: 'computer.mexerica.desktop' }),
+    'protected_app',
+  )
+  assert.equal(r.opened.length, 0)
+})
+
+test('protected apps are refused, whether in front or asked to open', async () => {
+  const front = rig({ admission: { kind: 'policy_denied', status: 403 } })
+
+  assert.equal(await front.run({ action: 'keys', keys: 'cmd+a' }), 'protected_app')
+  assert.equal(await front.run({ action: 'open_app', app: 'Safari' }), 'protected_app')
+  assert.equal(front.sent.length + front.opened.length, 0)
+  const r = rig()
+
+  assert.equal(await r.run({ action: 'open_app', app: '1Password' }), 'protected_app')
+  assert.equal(
+    await r.run({ action: 'switch_app', app: 'com.1password.1password' }),
+    'protected_app',
+  )
+  assert.equal(r.opened.length, 0)
+})
+
+test('secure input sends nothing: the gate pauses and the executor refusal is never done', async () => {
+  const paused = rig({ admission: { kind: 'comm_error' } })
+
+  assert.equal(await paused.run({ action: 'keys', keys: 'return' }), 'live_paused')
+  assert.equal(paused.sent.length, 0)
+  const refused = rig({ executor: 'refused' })
+
+  assert.equal(await refused.run({ action: 'keys', keys: 'return' }), 'target_changed')
+  assert.equal(await rig({ executor: 'unknown' }).run({ action: 'keys', keys: 'tab' }), 'failed')
+})
+
+test('a payment app, payment site or payment window is left to the person', async () => {
+  const r = rig()
+
+  assert.equal(await r.run({ action: 'open_app', app: 'PayPal' }), 'locked')
+  assert.equal(
+    await r.run({ action: 'open_url', url: 'https://www.paypal.com/checkout' }),
+    'locked',
+  )
+  assert.deepEqual([r.opened, r.urls], [[], []])
+  const checkout = rig({ surface: { ...notes, bundleId: 'com.paypal.PayPal', appName: 'PayPal' } })
+
+  assert.equal(await checkout.run({ action: 'keys', keys: 'return' }), 'locked')
+  assert.equal(checkout.sent.length, 0)
+})
+
+test('a session that only shows never acts, and keys or scrolling need Act', async () => {
+  const r = rig()
+
+  for (const step of [
+    { action: 'keys', keys: 'return' },
+    { action: 'open_app', app: 'Safari' },
+    { action: 'open_url', url: 'https://example.com' },
+  ] as const)
+    assert.equal(await r.run(step, 'show'), 'act_only')
+  assert.equal(await r.run({ action: 'keys', keys: 'return' }, 'background'), 'act_only')
+  assert.equal(
+    await r.run({ action: 'window_scroll', direction: 'up', amount: 2 }, 'background'),
+    'act_only',
+  )
+  assert.deepEqual([r.sent, r.opened, r.urls], [[], [], []])
+})
+
+test('only http and https addresses open, and switch_app needs the app running', async () => {
+  const r = rig({ running: [] })
+
+  for (const url of [
+    'file:///etc/hosts',
+    'data:text/html,hi',
+    'mailto:a@b.c',
+    'ftp://x.com',
+    'https://user@x.com',
+  ])
+    assert.equal(await r.run({ action: 'open_url', url }), 'invalid_request', url)
+  assert.equal(await r.run({ action: 'switch_app', app: 'Safari' }), 'not_found')
+  assert.equal(await r.run({ action: 'open_app', app: 'Nope' }), 'not_found')
+  assert.deepEqual([r.opened, r.urls], [[], []])
+})
+
+test('the guard focus answer decides the lock: an AX error or a strange answer sends nothing', async () => {
+  const keys = { action: 'keys', keys: 'return' } as const
+  const scroll = { action: 'window_scroll', direction: 'down', amount: 3 } as const
+  const sends = async (output: string) => {
+    const r = rig({ focus: readFocus(output) })
+    const results = [await r.run(keys), await r.run(scroll)]
+
+    return { results, sent: r.sent.length }
+  }
+
+  for (const output of [
+    '{"focus":"error","code":-25204}',
+    '{"focus":"error","code":-25211}',
+    '{"focus":"error","code":-25205}',
+    '{"focus":"control","role":"AXSecureTextField"}',
+    '{"focus":"control","role":"AXTextField","label":"Card number"}',
+    '{"role":"AXTextField"}',
+    '{"focus":"none"}',
+    '{"focus":"control","role":"AXTextField","value":"x"}',
+    'Trace/BPT trap',
+    '',
+  ])
+    assert.deepEqual(await sends(output), { results: ['locked', 'locked'], sent: 0 }, output)
+  assert.deepEqual(await sends('{"focus":"none","role":"AXWindow","title":"Notes"}'), {
+    results: ['done', 'done'],
+    sent: 2,
+  })
+  const once = rig({ focus: readFocus('{"focus":"none","role":"AXWindow","title":"Notes"}') })
+
+  assert.equal(await once.run(keys), 'done')
+  assert.equal(once.sent.length, 1)
+  assert.deepEqual(await sends('{"focus":"control","role":"AXTextArea","title":"Message"}'), {
+    results: ['done', 'done'],
+    sent: 2,
+  })
+})
+
+test('a key the typed-text rules refuse is never sent; scrolling does not depend on them', async () => {
+  const r = rig({ key: { kind: 'policy_denied', status: 403 } })
+
+  assert.equal(await r.run({ action: 'keys', keys: 'return' }), 'protected_app')
+  assert.equal(r.sent.length, 0)
+  assert.equal(await r.run({ action: 'window_scroll', direction: 'down', amount: 2 }), 'done')
+})
+
+test('a page or a field that turns into a payment while the window is read is left to the person', async () => {
+  let url = 'https://shop.example/cart'
+  const paid = rig({
+    page: () => ({ url }),
+    onTrace: () => {
+      url = 'https://checkout.stripe.com/x'
+    },
+  })
+
+  assert.equal(await paid.run({ action: 'keys', keys: 'return' }), 'locked')
+  assert.equal(paid.sent.length, 0)
+  const options: NonNullable<Parameters<typeof rig>[0]> = {
+    onTrace: () => {
+      options.focus = { role: 'AXTextField', title: 'Card number' }
+    },
+  }
+  const card = rig(options)
+
+  assert.equal(await card.run({ action: 'keys', keys: 'return' }), 'locked')
+  assert.equal(card.sent.length, 0)
+})
+
+test('a window slow to read never holds the key, and its reading is not cut short', async () => {
+  for (const step of [
+    { action: 'keys', keys: 'cmd+a' },
+    { action: 'window_scroll', direction: 'down', amount: 3 },
+  ] as const) {
+    const r = rig({ traceMs: 1500 })
+    const started = performance.now()
+    const running = r.run(step)
+
+    while (!r.sent.length && performance.now() - started < 2000)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(r.sent.length, 1)
+    assert.ok(performance.now() - started < 1400, 'it goes before the slow reading ends')
+    assert.equal(await running, 'unconfirmed', 'nothing to compare with, so nothing is claimed')
+    assert.deepEqual(r.cut, [], 'cutting a reading stops the reader and pauses Live')
+  }
+})
+
+test('a step whose result never shows on the screen is not reported as done', async () => {
+  const r = rig({ nothingSeen: true })
+  const steps: LiveDirectStep[] = [
+    { action: 'keys', keys: 'return' },
+    { action: 'window_scroll', direction: 'down', amount: 3 },
+    { action: 'open_app', app: 'Safari' },
+    { action: 'open_url', url: 'https://example.com/docs' },
+  ]
+
+  assert.deepEqual(
+    await Promise.all(steps.map((step) => r.run(step))),
+    steps.map(() => 'unconfirmed'),
+  )
+  assert.equal(r.sent.length, 2, 'each one was sent once and never repeated')
+  assert.equal(r.opened.length + r.urls.length, 2)
+})

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mexerica_voice_stt_title">Voix en texte</string>
+    <string name="mexerica_voice_stt_server">Dictée standard</string>
+    <string name="mexerica_voice_stt_help">Si vous dictez avec votre clé, ce serveur transmet l’enregistrement au fournisseur, qui peut vous facturer ce service.</string>
+    <string name="mexerica_voice_stt_needs_key">Ajoutez une clé vocale dans Compte &gt; Voix pour utiliser le micro.</string>
+    <string name="mexerica_voice_stt_key_broken">Votre clé vocale ne fonctionne plus. Vérifiez-la dans Compte &gt; Voix.</string>
+    <string name="mexerica_voice_stt_key_lost">La clé vocale choisie ne fonctionne pas. Changez-la dans Compte &gt; Voix.</string>
+    <string name="mexerica_voice_stt_limited">Trop de demandes de voix en texte. Réessayez plus tard.</string>
+    <string name="mexerica_voice_stt_audio_invalid">Ce format d’enregistrement n’est pas pris en charge.</string>
+    <string name="mexerica_voice_stt_too_large">L’enregistrement est trop long pour être transcrit.</string>
+    <string name="mexerica_voice_stt_refused">Cette clé ne peut pas transcrire la voix chez son fournisseur. Choisissez-en une autre dans Compte &gt; Voix.</string>
+    <string name="mexerica_voice_stt_dictation_note">Si vous dictez avec votre clé, ce serveur transmet l’enregistrement au fournisseur, qui peut vous facturer ce service.</string>
+</resources>

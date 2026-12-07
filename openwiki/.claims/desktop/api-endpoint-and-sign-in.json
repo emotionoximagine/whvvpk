@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1c621e17933cab3481e29db9979f0353a07528c23ceb0943b32e522031057e23",
+  "claims": [
+    {
+      "id": "claim_5639d1e52b1947158cb66996c081f246",
+      "statement": "api-endpoint.ts chooses the backend from a launch-time NUPHOS_API_URL or ATLAS_API_URL, else an endpoint saved in a `.api-url` file beside the CLI config, else https://api.mexerica.app, mirrors it into process.env.NUPHOS_API_URL and starts the auth session with it.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/api-endpoint.ts",
+          "version": "repo-file-v1:sha256:d599f67d56321d0cdd1f333d5d2798dda983d0e3d9036b4923d8692aa8a03adc"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c14b861ad5948809b930cf7c9064279",
+      "statement": "isNuphosCloud compares the backend hostname with the default Cloud host, and deviceRegistrationAllowed forbids a dev window from advertising its computer on Mexerica Cloud.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/api-endpoint.test.ts",
+          "version": "repo-file-v1:sha256:ea378c6aaf6daeba39fbe428234fedd9ca70ec7eafde94375cf244dd923c1fc2"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/api-endpoint.ts#L53-L63",
+          "version": "repo-lines-v1:sha256:4801256de7940676b1841a398018b4324b8663c7faa7cc9bbd202eebe02ecc18:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU3YTkwYjBjYTAzZmY4Y2UwM2Q2NWFjOGFjZWFjMjM0ZmJjNzEwMWQxZTVkYTY0YzNlOTk0YmRhMWUwMGZkOWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg4NzY2OThkNTU1NGY0Mzk5ZjU2MGEzNmQyYjM2YTljMmI0NTVjY2JmNWY4ZTc3MDNkZjEzMDMxOGE1OWM2ZDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7a7614929c1e41da8f03f25a44e6939c",
+      "statement": "setApiUrl saves only the origin of an http(s) URL to the saved-endpoint file, or with null deletes it and restores the launch-time URL rather than Mexerica Cloud, then moves the auth session.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/api-endpoint.test.ts",
+          "version": "repo-file-v1:sha256:ea378c6aaf6daeba39fbe428234fedd9ca70ec7eafde94375cf244dd923c1fc2"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/api-endpoint.ts",
+          "version": "repo-file-v1:sha256:d599f67d56321d0cdd1f333d5d2798dda983d0e3d9036b4923d8692aa8a03adc"
+        }
+      ]
+    },
+    {
+      "id": "claim_694f744883f84b25b425e04880e5641c",
+      "statement": "The CLI config path defaults to ~/.config/mexerica/cli.yaml, overridable by NUPHOS_CLI_CONFIG, and Desktop's own sign-in file desktop.yaml is derived as its sibling.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/cli-config-path.ts",
+          "version": "repo-file-v1:sha256:3f16f9c2d7251d6014e82b79fce8f0d040a09ee42012e1b1b2f5ee44c00b1c33"
+        }
+      ]
+    },
+    {
+      "id": "claim_629c16e1e7d448f4916020a67e88f314",
+      "statement": "The renderer changes backends via the app:setApiEndpoint IPC channel, which calls changeBackend; a different backend parks the current account rather than sending its token to the new server.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/auth.ts#L162-L175",
+          "version": "repo-lines-v1:sha256:b1d540ce95991cbb45b84a2941ea1576ea5e50c3dced380590f5f0ebe241a035:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI4ZmZkZjE0MjZlYTMyNWRlYzRhZWZmMjVkNTZmYjc3NTM4MjJlNWE2MTMyNzU5ODY5OWM3MTM0OWY1Y2RiOGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiMjY3ZTk4ODFmM2ZkNTE4MTg3NWJhZDg3M2I1MTIxOTAzMWI1NDJmZTA5NDU3MWE4YTQ5OGRjYWViNzM5NDAifQ"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/main/channels-app.ts#L137-L137",
+          "version": "repo-lines-v1:sha256:b4a779d72cda38dcf5e29c8ded2228c8b4f439f0528af44e3e6f1a71b981805b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjRhNzc5ZDcyY2RhMzhkY2Y1ZTI5YzhkZWQyMjI4YzhiNGY0MzlmMDUyOGFmNDRlM2U2ZjFhNzFiOTgxODA1YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjRhNzc5ZDcyY2RhMzhkY2Y1ZTI5YzhkZWQyMjI4YzhiNGY0MzlmMDUyOGFmNDRlM2U2ZjFhNzFiOTgxODA1YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDc3NTdmN2ExNDQ0NDgzNTVmNmMxY2Q2YzVkOGU4YzkzNDc1ZTcwOGFiMzlmNzA0ZjhkY2Y4OGUxMjRlMzkxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGRjNjY4MDBmMDcwZWIxMWFiODc4NjFlYTNmZDk3OGQzYjIzZjEwYTU4OWQ5NzZlMDVmMDc0YTZkMTBjYjhkYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3008393fa5d14c8b880725455e9c0665",
+      "statement": "AuthSession holds an immutable account context of epoch, backend, token, user id and abort signal; transitions replace it and notify subscribers, ending a session aborts in-flight work with AccountChangedError, and moving to another backend ends the session.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/auth-session.ts",
+          "version": "repo-file-v1:sha256:7c446d4cac3768da022744e9973bff1459cfdac513d2ee4110b2bf73e540151b"
+        }
+      ]
+    },
+    {
+      "id": "claim_69e0343487a34dfa90cbcea24f8fdb53",
+      "statement": "Browser sign-in follows RFC 8252 with a loopback listener and PKCE so no session token travels in a redirect URL; email code sign-in receives the token in the JSON response.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/auth.ts#L41-L87",
+          "version": "repo-lines-v1:sha256:8323a4883ea5650e32e9b40d3a7ddfa28c2183fbc17017ac2025aede4ae801bb:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNjZGFmODgzODkzNWE2MzViYzZiZmJmYjI3ZmRiNmUxMjlmMWYzNjk2OTIzNmZiYTZiNWNkMTlmZjQzNDQ3ZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk4NjNjOTVmM2MzZjAwY2RhOTNlNDMyYWYwNDlkMzc5N2EzMGE2MGEwNjliYTM3OTYwYTdmNjIzMDZhZTk3OTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2ea06fc117b44c849ab23b68f063395d",
+      "statement": "Desktop stores its session token in the OS credential store (macOS keychain, Windows Credential Manager, Linux Secret Service) in an item separate from the CLI's, falling back to a 0600 file when the store refuses.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/auth/token-store.ts",
+          "version": "repo-file-v1:sha256:94af378dbaeed4b1e4ddf18a9fab3e65125f6b21e2cca81f3b28a659e706b054"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f671639482240a89abfbf1255426ca0",
+      "statement": "Backend WebSockets are dialed through Chromium's PAC proxy result for the backend URL because Node's WebSocket ignores the system proxy, re-resolving so VPN changes are followed.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/backend-socket.ts",
+          "version": "repo-file-v1:sha256:9e32f206a4cb3d26efea6afbaeeaafc26774db02d03ced7271d45014de0f7763"
+        }
+      ]
+    },
+    {
+      "id": "claim_7a47e42a1f110e23491f072375f578d0",
+      "statement": "TwoFactorSection disables enrollment on storage refusal and displays localized guidance.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/views/settings/twoFactorAvailability.ts",
+          "version": "repo-file-v1:sha256:21e9b3742371049b09929d89f6c5de12b72b06931727606e1cf47e018fbaf21e"
+        },
+        {
+          "resource": "repo://apps/desktop/src/views/settings/TwoFactorSection.tsx",
+          "version": "repo-file-v1:sha256:420e9527cd222a65188c80f121b7d8a142786f4753991277d907f787cae668ac"
+        }
+      ]
+    },
+    {
+      "id": "claim_39b1877d2e068ae92310cbeff3e8f1c4",
+      "statement": "The passkey switch gates Desktop enrollment and the MFA button also requires a handler.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/mexerica/availability.ts",
+          "version": "repo-file-v1:sha256:1565f8d567742198f6ee3cbb4d5e3fb9a7bc1becb04713e466de9eacee431835"
+        },
+        {
+          "resource": "repo://apps/desktop/src/components/MfaCodeForm.tsx",
+          "version": "repo-file-v1:sha256:b487ed124777b2e387e46ef6dfb1a9d41e83f605ecc1d10662f22db6a97bf4fe"
+        },
+        {
+          "resource": "repo://apps/desktop/src/views/settings/PasskeyList.tsx",
+          "version": "repo-file-v1:sha256:fa44419d5c7348c386eec648610ca6b88c20f11ff9b9958d675b739876251743"
+        }
+      ]
+    },
+    {
+      "id": "claim_94b83cf48980f08a1de39c3d865fc995",
+      "statement": "Desktop opens a WebAuthn page with fragment options, receives a loopback response and translates browser failures.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/auth/passkey.ts#L27-L57",
+          "version": "repo-lines-v1:sha256:d90094928a64a094c93068f3a21bee7c259de9656b53437d587e98e212ad6aaa:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1MTYyNjllN2IwMTczNTkyNjU1NzdiMzA5NTQ4MWVkOTA5Y2E5ZGIyMWM4ODFmODgzYjYzZjY3OGM0MmVlNGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2YjlhYmYwYmEyZTFiOTFjN2Q4N2EyODM2NDE3MTU1NzU2NjIyYjBlZjljYzEzNmFlYTY4NWU3NGIzYjE4MjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVlZjY5YWUyNGE0YmQ0YjIyNzMwZmYzNTAwYmFmNTBmYTdhMzQ5MTY0MDFiZjZkOGFkMmM1NDg0ZjQ1ZmMyYjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjODdlYTczNWJlMGU0MDUzYzdjYzAyMWQyNzQ5MTdmZjQ2YTczMTkyNjYzNWM4ZDk0ODlmNDQ0NjQzNjI4NmEifQ"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/auth/passkey-page.test.ts",
+          "version": "repo-file-v1:sha256:72a25aa73a175d88cbab2bf046dfcb6859072bb904d0124006145848a94197b3"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/auth/passkey-ceremony.test.ts",
+          "version": "repo-file-v1:sha256:17483fa867fcfb434baf471a691dfc5c67849da0e203f9c62f370bf66ee41a9b"
+        },
+        {
+          "resource": "repo://apps/desktop/src/lib/passkeyFailure.ts",
+          "version": "repo-file-v1:sha256:806043819b5a78f64c0897e69899c0d2a6f87c476b428ff685c4d6bb50468ba5"
+        }
+      ]
+    },
+    {
+      "id": "claim_9d3f7109de5406f4848bebb2fa6a9613",
+      "statement": "The system browser opens the product's own /passkey page for the Desktop ceremony.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/mexerica/availability.test.ts",
+          "version": "repo-file-v1:sha256:6bcf2f3a1928d76d247950d6d901c18cba5ab5ef1445760cddf52706b81772bf"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/auth/passkey-ceremony.ts",
+          "version": "repo-file-v1:sha256:15923cd8d0109bbef10c3a36f8057b2d554b5433cb6005556ac761d8c12a50e0"
+        }
+      ]
+    },
+    {
+      "id": "claim_57315facab902417c03a573195a59572",
+      "statement": "Desktop keeps sidebar page state scoped to the account and opens Bots after an account change without changing sign-in.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/app/startupAuth.ts",
+          "version": "repo-file-v1:sha256:c69a25cc96101e51adbb210db5a1567bb6688ceb6b411814ac9d05b560a74a16"
+        },
+        {
+          "resource": "repo://apps/desktop/src/app/startupAuth.test.tsx",
+          "version": "repo-file-v1:sha256:145c7fda3add684a25d1036643e2ec960e97c3c08a55d53df60d2a66ae3f6fd9"
+        },
+        {
+          "resource": "repo://apps/desktop/src/components/sidebar/sidebarModeStore.test.ts",
+          "version": "repo-file-v1:sha256:8b69826b95d92a946b08f3807997a6ebcef49b67d5b1fa537a654e4d6143e59f"
+        }
+      ]
+    },
+    {
+      "id": "claim_9695b576c31788a97cb390745caad035",
+      "statement": "Desktop records each distinct dial failure once until success, including alternating proxy failures.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/backend-socket.ts#L179-L198",
+          "version": "repo-lines-v1:sha256:6560b246bd5da877e328291366e9aeaf72649a71aa070c5cc6521074864f0e12:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5OTE2NWQzOGEzZTM5NTFmMzBmMDlmOWExN2RjOGFkNjI4ZGYyYzFjNzBhMjRhOTgzYjgzMmM4OTY5OTU3OWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmZDQxMGFkNDIwMjc4MmJkMmMyNmI4OThjY2YwZWNkY2YwYWFhZjQ3YmZkMzkyMjZhMjkyYjRkYTZmZDYwNDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyMzdjMDAyZTgzYTNhY2U3ZmY2N2RiZGJkYzc1OGU2OTY3MGJmZmEyMjliMzg3NzE3MTI5MjBiZGM3ODVjNjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0YWZkMWI4MGU0ODc1MTIxMTE0MGQ2ZWI0ZGNkM2VkN2M5YzM5NjdiMjYzYzUyNjNmOWIxOTZkNDcwNDAzOGEifQ"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/backend-socket.test.ts",
+          "version": "repo-file-v1:sha256:2a16e773bb3f9fb4770c7d341ce63c9b8a475fb9dc47cf70f720ffd07d242e9a"
+        }
+      ]
+    },
+    {
+      "id": "claim_f18eceb5eb178fcf3cf7cb6e15c5b73e",
+      "statement": "The renderer changes backends via the app:setApiEndpoint IPC channel, which calls changeBackend; a different backend parks the current account rather than sending its token to the new server.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/electron/auth.ts#L162-L175",
+          "version": "repo-lines-v1:sha256:b1d540ce95991cbb45b84a2941ea1576ea5e50c3dced380590f5f0ebe241a035:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI4ZmZkZjE0MjZlYTMyNWRlYzRhZWZmMjVkNTZmYjc3NTM4MjJlNWE2MTMyNzU5ODY5OWM3MTM0OWY1Y2RiOGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiMjY3ZTk4ODFmM2ZkNTE4MTg3NWJhZDg3M2I1MTIxOTAzMWI1NDJmZTA5NDU3MWE4YTQ5OGRjYWViNzM5NDAifQ"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/main/channels-app.ts#L137-L137",
+          "version": "repo-lines-v1:sha256:b4a779d72cda38dcf5e29c8ded2228c8b4f439f0528af44e3e6f1a71b981805b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjRhNzc5ZDcyY2RhMzhkY2Y1ZTI5YzhkZWQyMjI4YzhiNGY0MzlmMDUyOGFmNDRlM2U2ZjFhNzFiOTgxODA1YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjRhNzc5ZDcyY2RhMzhkY2Y1ZTI5YzhkZWQyMjI4YzhiNGY0MzlmMDUyOGFmNDRlM2U2ZjFhNzFiOTgxODA1YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDc3NTdmN2ExNDQ0NDgzNTVmNmMxY2Q2YzVkOGU4YzkzNDc1ZTcwOGFiMzlmNzA0ZjhkY2Y4OGUxMjRlMzkxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGRjNjY4MDBmMDcwZWIxMWFiODc4NjFlYTNmZDk3OGQzYjIzZjEwYTU4OWQ5NzZlMDVmMDc0YTZkMTBjYjhkYiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

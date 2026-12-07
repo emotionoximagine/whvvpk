@@ -1,0 +1,1934 @@
+Mexerica
+Copyright 2026 Guilherme Vasques Ltda
+
+Mexerica is a modified version of the work described in the second block of
+this file, used under the Apache License, Version 2.0. Files from that work
+have been changed in this repository; the Git history of this repository
+records which files changed and how.
+
+Each modified file that accepts comments carries a notice at its top, including
+.github/pull_request_template.md. These modified files cannot carry one:
+package.json, apps/desktop/package.json, apps/backend/src/routes/route-access.json,
+apps/desktop/build/icon.icns, apps/desktop/build/icon.png and
+apps/desktop/public/nuphos-icon.png, the es.json, fr.json, id.json, ja.json,
+ko.json, th.json, zh-CN.json and zh-TW.json files under apps/desktop/src/i18n/locales/,
+apps/ios/Shared/Localizable.xcstrings and
+apps/ios/nuphos-ios.xcodeproj/project.pbxproj.
+
+Modified paths for the Mexerica local identity change:
+
+README.md
+apps/android/app/build.gradle.kts
+apps/android/app/src/androidTest/java/ai/nuphos/android/AuthCallbackFixtureDeviceTest.kt
+apps/android/app/src/androidTest/java/ai/nuphos/android/ConversationLinksFixtureDeviceTest.kt
+apps/android/app/src/main/AndroidManifest.xml
+apps/android/app/src/main/java/ai/nuphos/android/data/NativeLogin.kt
+apps/android/app/src/main/java/ai/nuphos/android/data/NuphosWeb.kt
+apps/android/app/src/main/java/ai/nuphos/android/session/ConnectorFlow.kt
+apps/android/app/src/main/java/ai/nuphos/android/session/ConversationLinks.kt
+apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ImageExports.kt
+apps/android/app/src/test/java/ai/nuphos/android/NuphosLogicTest.kt
+apps/android/app/src/test/java/ai/nuphos/android/connectors/ConnectorContractTest.kt
+apps/android/app/src/test/java/ai/nuphos/android/connectors/ConnectorsStoreTest.kt
+apps/android/app/src/test/java/ai/nuphos/android/session/ConversationLinksTest.kt
+apps/backend/.env.example
+apps/backend/scripts/nuphos-admin.ts
+apps/backend/src/config.env-sync.test.ts
+apps/backend/src/config/agent.ts
+apps/backend/src/config/storage.ts
+apps/backend/src/lib/agent/builtin-skills/credential-file-scripts.test.ts
+apps/backend/src/lib/agent/builtin-skills/git-signing-skill.test.ts
+apps/backend/src/lib/agent/builtin-skills/linear-skill.test.ts
+apps/backend/src/lib/agent/builtin-skills/posthog-skill.test.ts
+apps/backend/src/lib/agent/builtin-skills/skills/asana/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/asana/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/betterstack/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/betterstack/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/cloudflare/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/cloudflare/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/git-signing/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/git-signing/scripts/git-as
+apps/backend/src/lib/agent/builtin-skills/skills/git-signing/scripts/setup-signing.sh
+apps/backend/src/lib/agent/builtin-skills/skills/github/scripts/write-auth.py
+apps/backend/src/lib/agent/builtin-skills/skills/hetzner/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/hetzner/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/jira/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/jira/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/kubectl/scripts/get-credential.sh
+apps/backend/src/lib/agent/builtin-skills/skills/kubectl/scripts/kubectl-scripts.test.ts
+apps/backend/src/lib/agent/builtin-skills/skills/kubectl/scripts/onprem-tunnel.py
+apps/backend/src/lib/agent/builtin-skills/skills/kubectl/scripts/sync-clusters.sh
+apps/backend/src/lib/agent/builtin-skills/skills/linear/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/linear/scripts/graphql.sh
+apps/backend/src/lib/agent/builtin-skills/skills/linear/scripts/issue-create.sh
+apps/backend/src/lib/agent/builtin-skills/skills/linear/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/linode/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/linode/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/notion/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/notion/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/nuphos-api/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/nuphos-api/scripts/openapi.sh
+apps/backend/src/lib/agent/builtin-skills/skills/nuphos-dashboards/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/plaud/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/plaud/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/posthog/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/posthog/scripts/posthog.py
+apps/backend/src/lib/agent/builtin-skills/skills/posthog/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/resend/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/resend/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/sentry/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/sentry/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/tailscale/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/tailscale/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/upstash/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/upstash/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/builtin-skills/skills/zeabur/SKILL.md
+apps/backend/src/lib/agent/builtin-skills/skills/zeabur/scripts/inspect-project.sh
+apps/backend/src/lib/agent/builtin-skills/skills/zeabur/scripts/setup-credentials.sh
+apps/backend/src/lib/agent/devices/box-instabox-client.ts
+apps/backend/src/lib/claude-code-preview/attachment-job.mjs
+apps/backend/src/lib/claude-code-preview/attachment-job.test.ts
+apps/backend/src/lib/claude-code-preview/credential-hints.ts
+apps/backend/src/lib/claude-code-preview/credential-listing.test.ts
+apps/backend/src/lib/claude-code-preview/local-attachments.integration.test.ts
+apps/backend/src/lib/claude-code-preview/preview-tools/local-browser.test.ts
+apps/backend/src/lib/claude-code-preview/runtime-attachments.test.ts
+apps/backend/src/lib/claude-code-preview/runtime-file-program.test.ts
+apps/backend/src/lib/claude-code-preview/runtime-file-program.ts
+apps/backend/src/lib/claude-code-preview/runtime-file.ts
+apps/backend/src/lib/claude-code-preview/runtime-session-home.test.ts
+apps/backend/src/lib/claude-code-preview/session-home-reclaim-job.mjs
+apps/backend/src/lib/desktop-callback-page.test.ts
+apps/backend/src/lib/native-auth.test.ts
+apps/backend/src/lib/native-auth.ts
+apps/backend/src/lib/team-migration/archive.ts
+apps/backend/src/lib/team-migration/validate.ts
+apps/backend/src/lib/vault-computer.test.ts
+apps/backend/src/lib/vault-computer.ts
+apps/backend/src/routes/agent/credential-prompt-sections-devtools.ts
+apps/backend/src/routes/agent/routes-devices.test.ts
+apps/backend/src/routes/agent/routes-devices.ts
+apps/backend/src/routes/agent/shared-turn-control.test.ts
+apps/backend/src/routes/asana-app.ts
+apps/backend/src/routes/cloudflare-app-error-result.test.ts
+apps/backend/src/routes/cloudflare-app.ts
+apps/backend/src/routes/discord-app.ts
+apps/backend/src/routes/figma-app.ts
+apps/backend/src/routes/github-app.test.ts
+apps/backend/src/routes/github-app.ts
+apps/backend/src/routes/gitlab-app.ts
+apps/backend/src/routes/jira-app.ts
+apps/backend/src/routes/linear-app.ts
+apps/backend/src/routes/plaud-app.ts
+apps/backend/src/routes/posthog-app.ts
+apps/backend/src/routes/posthog-integrations.test.ts
+apps/backend/src/routes/sentry-app.ts
+apps/backend/src/routes/slack-app.ts
+apps/backend/src/routes/trello-app.ts
+apps/cli/Cargo.lock
+apps/cli/Cargo.toml
+apps/cli/README.md
+apps/cli/install.sh
+apps/cli/src/accounts.rs
+apps/cli/src/agent.rs
+apps/cli/src/config.rs
+apps/cli/src/login.rs
+apps/cli/src/main.rs
+apps/cli/src/secret.rs
+apps/cli/src/service.rs
+apps/cli/src/vault.rs
+apps/cli/tests/saved_sign_in.rs
+apps/desktop/electron/agent-chat-deeplink.ts
+apps/desktop/electron/agent-chat-skill/content-open-in-nuphos.ts
+apps/desktop/electron/api-endpoint.test.ts
+apps/desktop/electron/api-endpoint.ts
+apps/desktop/electron/app-open-deeplink.ts
+apps/desktop/electron/atlas/boxes.ts
+apps/desktop/electron/atlas/team-migration.ts
+apps/desktop/electron/auth/token-store.ts
+apps/desktop/electron/auth/yaml-file.ts
+apps/desktop/electron/bot-template-deeplink.test.ts
+apps/desktop/electron/bot-template-deeplink.ts
+apps/desktop/electron/cli-config-path.ts
+apps/desktop/electron/connector-oauth-callback.test.ts
+apps/desktop/electron/figma-install.ts
+apps/desktop/electron/fileTransfer/upload.ts
+apps/desktop/electron/github-install.ts
+apps/desktop/electron/k8s/mutations.ts
+apps/desktop/electron/main.ts
+apps/desktop/electron/main/app-paths-side-by-side.test.ts
+apps/desktop/electron/main/app-paths.test.ts
+apps/desktop/electron/main/app-paths.ts
+apps/desktop/electron/main/channels-agent.ts
+apps/desktop/electron/main/channels-box.ts
+apps/desktop/electron/main/channels-device.ts
+apps/desktop/electron/main/deep-links.ts
+apps/desktop/electron/main/env.ts
+apps/desktop/electron/main/local-runtime/agent-credentials.test.ts
+apps/desktop/electron/main/local-runtime/agent-credentials.ts
+apps/desktop/electron/main/local-runtime/attachment-stream.test.ts
+apps/desktop/electron/main/local-runtime/attachment-stream.ts
+apps/desktop/electron/main/local-runtime/cli-host-session.ts
+apps/desktop/electron/main/local-runtime/cli-host.ts
+apps/desktop/electron/main/local-runtime/config.test.ts
+apps/desktop/electron/main/local-runtime/config.ts
+apps/desktop/electron/main/local-runtime/cua-browser-access.ts
+apps/desktop/electron/main/local-runtime/custom-provider-codex.ts
+apps/desktop/electron/main/local-runtime/custom-provider.test.ts
+apps/desktop/electron/main/local-runtime/custom-provider.ts
+apps/desktop/electron/main/local-runtime/desktop-pool.ts
+apps/desktop/electron/main/local-runtime/device-credential.ts
+apps/desktop/electron/main/local-runtime/download-stream.ts
+apps/desktop/electron/main/local-runtime/file-stream.ts
+apps/desktop/electron/main/local-runtime/index.ts
+apps/desktop/electron/main/local-runtime/login-target.ts
+apps/desktop/electron/main/local-runtime/mac-screen.ts
+apps/desktop/electron/main/local-runtime/openab-process.ts
+apps/desktop/electron/main/local-runtime/shell-guard.ts
+apps/desktop/electron/main/local-runtime/tunnel-client.ts
+apps/desktop/electron/main/local-runtime/tunnel-streams.ts
+apps/desktop/electron/main/local-runtime/vault-requests.ts
+apps/desktop/electron/main/local-runtime/vault-token.ts
+apps/desktop/electron/main/open-external.test.ts
+apps/desktop/electron/main/ssh-join-core.test.ts
+apps/desktop/electron/main/ssh-join-core.ts
+apps/desktop/electron/main/user-data.test.ts
+apps/desktop/electron/main/user-data.ts
+apps/desktop/electron/personal-credential-deeplink.test.ts
+apps/desktop/electron/personal-credential-deeplink.ts
+apps/desktop/electron/pod-exec/node-shell.ts
+apps/desktop/electron/supabase-install.ts
+apps/desktop/electron/terminal.ts
+apps/desktop/electron/trello-install.ts
+apps/desktop/electron/vault/vault.ts
+apps/desktop/electron/vercel-install.ts
+apps/desktop/local-runtime/skills-plugin.mjs
+apps/desktop/local-runtime/skills-sync.mjs
+apps/desktop/local-runtime/skills-sync.test.mjs
+apps/desktop/package.json
+apps/desktop/scripts/browser-downloads-smoke.cjs
+apps/desktop/scripts/test-xlsx-preview.mjs
+apps/desktop/scripts/windows-npm-opencode-turn.ts
+apps/desktop/src/api/window-device.ts
+apps/desktop/src/app/workspace/useWorkspaceAgentLinks.tsx
+apps/desktop/src/app/workspace/useWorkspaceLinkOpeners.test.tsx
+apps/desktop/src/app/workspaceTabState.ts
+apps/desktop/src/components/agent/panel/Composer.tsx
+apps/desktop/src/components/agent/panel/composerAttachments.tsx
+apps/desktop/src/components/agent/panel/composerDrafts.ts
+apps/desktop/src/components/agent/panel/connectCardModel.test.ts
+apps/desktop/src/components/agent/panel/model.ts
+apps/desktop/src/components/agent/panel/useComposerActions.ts
+apps/desktop/src/components/agent/panel/useComposerDraft.test.ts
+apps/desktop/src/components/agent/panel/useComposerDraft.ts
+apps/desktop/src/components/agent/panel/useComposerState.ts
+apps/desktop/src/components/agent/visualize/visualizeSandbox.test.ts
+apps/desktop/src/i18n/locales/es.json
+apps/desktop/src/i18n/locales/id.json
+apps/desktop/src/i18n/locales/ja.json
+apps/desktop/src/i18n/locales/ko.json
+apps/desktop/src/i18n/locales/pt-BR.json
+apps/desktop/src/i18n/locales/th.json
+apps/desktop/src/i18n/locales/zh-CN.json
+apps/desktop/src/i18n/locales/zh-TW.json
+apps/desktop/src/lib/connectAgentLink.test.ts
+apps/desktop/src/lib/connectAgentLink.ts
+apps/desktop/src/views/BindAccountDialog.tsx
+apps/desktop/src/views/BindAsanaDialog.tsx
+apps/desktop/src/views/BindFigmaDialog.tsx
+apps/desktop/src/views/BindGithubDialog.tsx
+apps/desktop/src/views/BindGitlabDialog.tsx
+apps/desktop/src/views/BindJiraDialog.tsx
+apps/desktop/src/views/BindLinearDialog.tsx
+apps/desktop/src/views/BindPlaudDialog.tsx
+apps/desktop/src/views/BindPosthogDialogParts.tsx
+apps/desktop/src/views/BindSentryDialog.tsx
+apps/desktop/src/views/BindSupabaseDialog.tsx
+apps/desktop/src/views/BindTrelloDialog.tsx
+apps/desktop/src/views/BindVercelDialog.tsx
+apps/desktop/src/views/bind-lark/steps.tsx
+apps/desktop/src/views/settings/JoinDialog.tsx
+apps/desktop/src/views/settings/joinCommand.test.ts
+apps/desktop/src/views/settings/joinCommand.ts
+apps/desktop/src/views/settings/sshJoinPresentation.ts
+apps/ios/NuphosShare/ShareViewController.swift
+apps/ios/nuphos-ios/Info.plist
+apps/ios/nuphos-ios/Services/AuthSession.swift
+apps/ios/nuphos-ios/Services/Chat/AppLink.swift
+apps/ios/nuphos-ios/Services/NuphosWeb.swift
+apps/ios/tests/AppLinkTests.swift
+apps/ios/tests/SocialLoginTests.swift
+apps/ios/tests/support/AuthSessionStubs.swift
+apps/runtime/image/Dockerfile
+apps/runtime/image/codex-login.mjs
+apps/runtime/image/dsh-login.mjs
+apps/runtime/image/runtime-defaults.mjs
+apps/runtime/image/seed-codex-auth.sh
+apps/runtime/image/session-home.mjs
+apps/runtime/openab/crates/openab-core/tests/cursor_prewarm_e2e.rs
+apps/runtime/openab/crates/openab-gateway/src/adapters/runtime_terminal.rs
+apps/runtime/test/acp-shim.test.mjs
+apps/runtime/test/codex-login.test.mjs
+apps/runtime/test/codex-runtime.test.mjs
+apps/runtime/test/console-smoke.mjs
+apps/runtime/test/runtime-skills-session.test.mjs
+apps/runtime/test/session-home-sweep.test.mjs
+apps/runtime/test/session-home.test.mjs
+apps/runtime/test/session-restore-diagnostics.test.mjs
+apps/runtime/test/status-page-wiring.test.mjs
+deploy/compose/README.md
+docs/auth/social-login.md
+docs/connectors/figma.md
+docs/connectors/supabase.md
+docs/connectors/trello.md
+docs/connectors/vercel.md
+package.json
+scripts/dev-desktop.ts
+scripts/dev-instance.ts
+scripts/dev-ports.ts
+scripts/dev-workspace.ts
+scripts/dev.ts
+scripts/e2e/connector-scenarios.ts
+scripts/e2e/run-agent-reset.ts
+scripts/e2e/team-switch-tasks-scenarios.ts
+
+Additional inherited files modified in the integration follow-up:
+apps/backend/src/lib/agent/decision-answer.ts,
+apps/backend/src/lib/agent/decision-answer.test.ts,
+apps/backend/src/lib/agent/decision-channel-reply.ts,
+apps/backend/src/lib/agent/db/transcript-autonomous.ts,
+apps/backend/src/lib/agent/db/transcript.ts,
+apps/backend/src/lib/agent/trigger-service/create.ts,
+apps/backend/src/lib/agent/trigger-service/composio.test.ts,
+apps/backend/src/lib/agent/trigger-service/composio-instance.ts,
+apps/backend/src/lib/agent/trigger-service/composio-instance.test.ts,
+apps/backend/src/lib/desktop-callback-page.ts,
+apps/backend/src/routes/auth-social.test.ts,
+apps/backend/src/routes/auth-social.ts,
+apps/backend/src/routes/connector-oauth.ts,
+apps/backend/src/routes/connector-oauth.test.ts,
+apps/backend/src/routes/device-approval.ts,
+apps/backend/src/routes/invite-landing.test.ts,
+apps/backend/src/routes/invite-landing.ts,
+apps/backend/src/routes/oauth/authorize.ts,
+apps/backend/src/routes/oauth/consent-pages.test.ts,
+apps/backend/src/routes/oauth/consent-pages.ts,
+apps/backend/src/routes/webhooks-composio.test.ts,
+apps/backend/src/models/oauth.ts,
+apps/backend/src/routes/supabase-app.ts,
+apps/backend/src/routes/supabase-app.test.ts,
+apps/backend/src/routes/supabase-app-testing.ts,
+apps/backend/src/routes/supabase-integrations.ts,
+apps/backend/src/routes/supabase-integrations.test.ts,
+apps/backend/src/routes/vercel-app.ts,
+apps/backend/src/routes/vercel-app-testing.ts,
+apps/backend/src/routes/vercel-integrations.ts,
+apps/backend/src/routes/vercel-integrations.test.ts,
+apps/desktop/electron/main/local-runtime/browser-tabs.ts,
+apps/desktop/electron/main/local-runtime/browser-tabs.test.ts,
+apps/desktop/src/components/agent/panel/ConnectCard.tsx,
+apps/desktop/src/views/AddIntegrationModal.tsx,
+apps/desktop/src/views/addIntegrationCatalog.ts,
+apps/desktop/src/views/addIntegrationCatalog.test.ts,
+apps/desktop/src/views/cloud/connector-search.tsx,
+apps/desktop/src/views/cloud/connector-suggestions.ts,
+apps/desktop/src/views/cloud/connector-suggestions.test.ts,
+apps/desktop/src/views/cloud/team-home-bind-flow.tsx,
+apps/desktop/src/views/cloud/team-home-table.tsx,
+apps/desktop/src/views/cloud/team-home.tsx,
+apps/desktop/src/components/agent/panel/panelViews.tsx,
+apps/desktop/src/components/agent/panel/useComposerSeed.ts,
+apps/desktop/src/components/agent/panel/useComposerSeed.test.ts,
+apps/desktop/src/components/agent/visualize/visualizePromptContext.ts,
+apps/desktop/src/components/channels/ChannelPane.tsx and
+apps/desktop/src/views/settings/SettingsSectionBody.tsx.
+
+Additional inherited files modified for named Gmail accounts and Bot access:
+apps/backend/.env.example,
+apps/backend/src/config/byos-integrations.ts,
+apps/backend/src/lib/agent/bots.ts,
+apps/backend/src/lib/agent/db/credential-source.ts,
+apps/backend/src/lib/agent/db/shared.ts,
+apps/backend/src/lib/agent/builtin-skills/skills/google-workspace/SKILL.md,
+apps/backend/src/lib/agent/builtin-skills/skills/google-workspace/scripts/setup-credentials.sh,
+apps/backend/src/lib/claude-code-preview/credential-listing.ts,
+apps/backend/src/lib/identity/step-up.ts,
+apps/backend/src/lib/personal-credentials/composio.ts,
+apps/backend/src/lib/personal-credentials/index.ts,
+apps/backend/src/lib/personal-credentials/multi-account.test.ts,
+apps/backend/src/lib/personal-credentials/revoke.ts,
+apps/backend/src/models/personal-credentials.ts,
+apps/backend/src/routes/composio.test.ts,
+apps/backend/src/routes/personal-credentials.test.ts,
+apps/backend/src/routes/personal-credentials.ts,
+apps/backend/src/routes/route-access.json,
+apps/desktop/electron/main/channels-app.ts,
+apps/desktop/electron/preload-parts/api-k8s-app.ts,
+apps/desktop/src/api/app-api.ts,
+apps/desktop/src/api/window-app.ts,
+apps/desktop/src/components/channels/BotAccessSection.tsx,
+apps/desktop/src/components/channels/BotDetails.tsx,
+apps/desktop/src/views/cloud/personal-account-manager.tsx,
+apps/desktop/src/views/settings/PersonalAccountLines.tsx,
+and apps/desktop/src/i18n/locales/{es,id,ja,ko,pt-BR,th,zh-CN,zh-TW}.json.
+JSON cannot carry comments; the shell script and skill preserve their required
+first-line shebang and front-matter delimiter, respectively.
+
+Additional inherited file modified to mount the connection names API:
+
+- apps/backend/src/routes/teams.ts
+
+Additional inherited files modified to show and rename connection names in the
+Desktop:
+
+- apps/desktop/src/views/settings/McpServerCard.tsx
+- apps/desktop/src/views/settings/McpServersSection.tsx
+
+Additional inherited files modified to offer a live voice call from the Android conversation:
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ChatComposer.kt
+
+Additional inherited files modified to offer a live voice call from the Desktop
+conversation:
+
+- apps/desktop/src/components/agent/panel/ComposerVoice.tsx
+
+Additional inherited files modified to disable direct Google OAuth by default:
+
+- apps/backend/src/lib/personal-credentials/google.ts
+- apps/backend/src/lib/personal-credentials/handout.test.ts
+- apps/backend/src/lib/personal-credentials/handout.ts
+
+Additional inherited files modified to give webhook headers their own key and
+keep them with the address they were saved for:
+
+- apps/backend/src/lib/byos/secrets.ts
+- apps/backend/src/routes/team-webhooks.ts
+- apps/backend/src/routes/google-oauth-client.test.ts
+- apps/backend/src/routes/google-oauth-client.ts
+- apps/desktop/electron/atlas/personal-credentials.ts
+- apps/desktop/src/types/personal-credentials.ts
+- apps/desktop/src/types/team.ts
+- apps/desktop/src/views/cloud/personal-connectors.tsx
+- apps/desktop/src/views/cloud/use-personal-credentials.ts
+- apps/desktop/src/views/settings/GoogleOAuthClientCard.tsx
+- apps/desktop/src/views/settings/googleClient.ts
+- apps/desktop/src/views/settings/personalCredentials.ts
+- openwiki/backend/integrations-and-credentials.md
+
+The Mexerica name, logo and mascots are covered by TRADEMARK.md. The images in
+brand/ have their own usage rules in brand/LICENCA-DA-ARTE.md.
+
+Additional inherited file modified to mount the read-only Composio catalog:
+
+- apps/backend/src/index-app.ts
+
+Additional inherited files modified to present computers as readable cards without device illustrations:
+
+- apps/desktop/src/views/settings/BoxParts.tsx
+- apps/desktop/src/views/settings/BoxRow.tsx
+- apps/desktop/src/views/settings/BoxSection.tsx
+
+Modified device availability, management and translation paths:
+
+- apps/backend/src/lib/agent/devices/box-instabox-client.ts
+- apps/backend/src/lib/agent/devices/box-instabox-create.test.ts
+- apps/backend/src/lib/agent/devices/box-instabox-create.ts
+- apps/backend/src/lib/agent/devices/box-instabox-resume.test.ts
+- apps/backend/src/lib/agent/devices/box-instabox.ts
+- apps/backend/src/lib/agent/devices/box-wake.test.ts
+- apps/backend/src/lib/agent/devices/box-wake.ts
+- apps/backend/src/lib/agent/queued-turn.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/boxes.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/local-exec.test.ts
+- apps/backend/src/routes/agent/routes-chat-post-new-conversation.test.ts
+- apps/backend/src/routes/agent/routes-devices-box.ts
+- apps/backend/src/routes/agent/routes-devices.test.ts
+- apps/backend/src/routes/agent/routes-devices.ts
+- apps/backend/src/routes/instabox-accounts.test.ts
+- apps/backend/src/routes/instabox-accounts.ts
+- apps/backend/src/routes/teams/agent-runtimes-status-wake.test.ts
+- apps/desktop/electron/agent/chat-http-failure.test.ts
+- apps/desktop/electron/agent/chat-http-failure.ts
+- apps/desktop/electron/api-endpoint.ts
+- apps/desktop/electron/atlas/boxes.test.ts
+- apps/desktop/electron/atlas/boxes.ts
+- apps/desktop/electron/atlas/client-retry.test.ts
+- apps/desktop/electron/atlas/client.ts
+- apps/desktop/electron/main/channels-box.test.ts
+- apps/desktop/src/dashboards/NoAgentNotice.tsx
+- apps/desktop/src/i18n/locales/es.json
+- apps/desktop/src/i18n/locales/id.json
+- apps/desktop/src/i18n/locales/ja.json
+- apps/desktop/src/i18n/locales/ko.json
+- apps/desktop/src/i18n/locales/pt-BR.json
+- apps/desktop/src/i18n/locales/th.json
+- apps/desktop/src/i18n/locales/zh-CN.json
+- apps/desktop/src/i18n/locales/zh-TW.json
+- apps/desktop/src/lib/query/keys.ts
+- apps/desktop/src/views/AddIntegrationModal.tsx
+- apps/desktop/src/views/ConnectorInfoView.tsx
+- apps/desktop/src/views/cloud/connector-search.tsx
+- apps/desktop/src/views/cloud/connector-suggestions.ts
+- apps/desktop/src/views/cloud/team-home-bind-flow.tsx
+- apps/desktop/src/views/cloud/team-home-table.tsx
+- apps/desktop/src/views/onboarding/tour/CloudTour.tsx
+- apps/desktop/src/views/onboarding/tour/FirstBotPage.tsx
+- apps/desktop/src/views/onboarding/tour/NotificationsPage.tsx
+- apps/desktop/src/views/onboarding/tour/RuntimesPage.tsx
+- apps/desktop/src/views/onboarding/tour/claimComputer.ts
+- apps/desktop/src/views/settings/AddAgentDialog.tsx
+- apps/desktop/src/views/settings/BillingSection.tsx
+- apps/desktop/src/views/settings/BoxAgentStep.tsx
+- apps/desktop/src/views/settings/BoxPaywall.tsx
+- apps/desktop/src/views/settings/BoxRow.tsx
+- apps/desktop/src/views/settings/BoxSection.tsx
+- apps/desktop/src/views/settings/boxPaywallStore.ts
+- apps/desktop/src/views/settings/useAgentDevices.ts
+- apps/desktop/src/views/settings/useNewBox.ts
+- apps/desktop/src/views/settings/useRuntimeLogin.ts
+
+Additional inherited files modified to close the Desktop list while Stats is open:
+
+- apps/desktop/src/components/sidebar/Sidebar.tsx
+
+Additional inherited files modified to limit Bot import uploads to the selected file:
+
+- apps/backend/src/lib/agent/bot-import/files.ts
+
+Additional inherited files modified to brand server emails and notifications:
+
+- apps/backend/.env.example
+- apps/backend/src/lib/agent/devices/presence-alerts.test.ts
+- apps/backend/src/lib/agent/devices/presence-alerts.ts
+- apps/backend/src/lib/agent/reminder-task.ts
+- apps/backend/src/lib/agent/reply-failed.ts
+- apps/backend/src/lib/claude-code-preview/computer-app-update.ts
+- apps/backend/src/lib/dashboards/alert-service.ts
+- apps/backend/src/lib/download-link-email.test.ts
+- apps/backend/src/lib/download-link-email.ts
+- apps/backend/src/lib/email-otp.test.ts
+- apps/backend/src/lib/email-otp.ts
+- apps/backend/src/lib/email.test.ts
+- apps/backend/src/lib/email.ts
+- apps/backend/src/lib/identity/mfa-notify.ts
+- apps/backend/src/lib/identity/mfa.ts
+- apps/backend/src/lib/identity/sign-in-alert.test.ts
+- apps/backend/src/lib/identity/sign-in-alert.ts
+- apps/backend/src/lib/push/turn-outcome.ts
+- apps/backend/src/lib/request-origin.test.ts
+- apps/backend/src/lib/request-origin.ts
+- apps/backend/src/lib/team-invitations.test.ts
+- apps/backend/src/lib/team-invitations.ts
+- apps/backend/src/routes/voice-transcriptions.ts
+
+Additional inherited files modified to limit attachment uploads to the selected file:
+
+- apps/backend/src/lib/agent/inbound-files.ts
+- apps/backend/src/lib/agent/inbound-files.test.ts
+- apps/backend/src/lib/lark/api.ts
+- apps/backend/src/lib/lark/api.test.ts
+- apps/backend/src/routes/discord/attachments.ts
+- apps/backend/src/routes/discord/attachments.test.ts
+
+Modified paths for desktop permission recovery:
+
+- apps/desktop/electron/atlas/boxes.ts
+- apps/desktop/electron/main/channels-app.ts
+- apps/desktop/electron/main/local-runtime/mac-screen.ts
+- apps/desktop/electron/preload-parts/api-app-config.ts
+- apps/desktop/local-runtime/mac-screen-host.swift
+- apps/desktop/src/api/window-app.ts
+- apps/desktop/src/app/workspace/useSessionDesktopItems.ts
+- apps/desktop/src/components/channels/BotDetailsCard.tsx
+- apps/desktop/src/components/ui/toast.ts
+- apps/desktop/src/i18n/locales/es.json
+- apps/desktop/src/i18n/locales/id.json
+- apps/desktop/src/i18n/locales/ja.json
+- apps/desktop/src/i18n/locales/ko.json
+- apps/desktop/src/i18n/locales/pt-BR.json
+- apps/desktop/src/i18n/locales/th.json
+- apps/desktop/src/i18n/locales/zh-CN.json
+- apps/desktop/src/i18n/locales/zh-TW.json
+
+Modified inherited paths for the Desktop chat model picker:
+
+- apps/desktop/src/components/agent/panel/Composer.tsx
+- apps/desktop/src/components/agent/panel/ModelFooter.tsx
+- apps/desktop/src/components/agent/panel/ModelSelector.tsx
+- apps/desktop/src/components/agent/panel/panelHomeView.tsx
+- apps/desktop/src/i18n/locales/es.json
+- apps/desktop/src/i18n/locales/id.json
+- apps/desktop/src/i18n/locales/ja.json
+- apps/desktop/src/i18n/locales/ko.json
+- apps/desktop/src/i18n/locales/th.json
+- apps/desktop/src/i18n/locales/zh-CN.json
+- apps/desktop/src/i18n/locales/zh-TW.json
+- scripts/e2e/channel/bot-settings.ts
+- scripts/e2e/model-recovery-scenarios.ts
+- scripts/e2e/provider-move-scenarios.ts
+- scripts/e2e/runtime-scenarios.ts
+- scripts/e2e/settings-history-scenarios.ts
+- scripts/e2e/thread-scenarios.ts
+
+The locale files listed above are JSON and cannot carry comments.
+
+Modified inherited paths for the legal links:
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/login/EmailLoginContent.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/AccountDeletionSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/ConsentScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/ProfileSheet.kt
+- apps/desktop/src/views/onboarding/AIConsentStep.tsx
+- apps/ios/nuphos-ios/Views/AIConsentView.swift
+- apps/ios/nuphos-ios/Views/AccountDeletionView.swift
+- apps/ios/nuphos-ios/Views/Home/ProfileSheet.swift
+- apps/ios/nuphos-ios/Views/LoginView.swift
+
+Mexerica Desktop bundles the Nunito variable font, Copyright 2014 The Nunito
+Project Authors, under the SIL Open Font License, Version 1.1. The full license
+ships with the Desktop assets as licenses/Nunito-OFL.txt.
+
+Additional paths retaining Mexerica changes in the v0.151.0 integration:
+
+- .github/workflows/ci.yml
+- apps/backend/src/lib/agent/channel-chat.test.ts
+- apps/backend/src/lib/agent/channel-wake.ts
+- apps/backend/src/lib/agent/conversation-turn.ts
+- apps/desktop/electron/main/local-runtime/providers.ts
+- apps/desktop/src/lib/triggerRunLabel.test.ts
+- apps/desktop/src/views/triggers/composioEvent.test.ts
+- apps/desktop/src/views/triggers/composioEvent.ts
+
+Modified inherited paths for the product web addresses:
+
+- apps/desktop/electron/main/changelog-feed.test.ts
+- apps/desktop/electron/main/changelog-feed.ts
+- apps/desktop/electron/main/changelog.test.ts
+- apps/desktop/electron/main/webview-guard.test.ts
+- apps/desktop/electron/web-base-url.test.ts
+- apps/desktop/electron/web-base-url.ts
+- apps/desktop/src/app/workspace/chatExternalLink.test.ts
+- apps/desktop/src/app/workspace/chatLinkMenuActions.test.ts
+- apps/desktop/src/app/workspace/linkNavigation.test.ts
+- apps/desktop/src/components/agent/panel/AgentEventMessage.test.tsx
+- apps/desktop/src/components/agent/panel/composerMention.test.ts
+- apps/desktop/src/components/useChangelog.ts
+- apps/desktop/src/lib/appRoutes.test.ts
+- apps/desktop/src/lib/atlas-link-mention/resolveLabel.test.tsx
+- apps/desktop/src/lib/atlasLinkMention.test.ts
+- apps/desktop/src/lib/webBaseUrl.test.ts
+- apps/desktop/src/lib/webBaseUrl.ts
+- apps/desktop/src/lib/whatsNew.test.ts
+- apps/desktop/src/lib/whatsNew.ts
+- apps/desktop/src/views/settings/VaultSection.tsx
+
+Modified inherited paths for conversation access on a shared computer and for
+closing a computer's connection when its sign-in session is revoked:
+
+- apps/backend/src/lib/agent/db/access.test.ts
+- apps/backend/src/lib/agent/db/access.ts
+- apps/backend/src/lib/agent/db/conversations-read-link.test.ts
+- apps/backend/src/lib/agent/db/conversations.ts
+- apps/backend/src/lib/agent/devices/conversation-computer.test.ts
+- apps/backend/src/lib/agent/devices/conversation-computer.ts
+- apps/backend/src/lib/claude-code-preview/runtime-desktop-invitee.test.ts
+- apps/backend/src/lib/identity/sessions.ts
+- apps/backend/src/routes/agent/routes-device-runtime.ts
+
+Bot templates bundled with the Desktop app:
+
+The template catalog no longer reads the nuphos/bot-templates repository. The
+templates now ship with the app under apps/desktop/electron/mexerica/bot-templates/.
+The mexerica-guia template and the folder layout are adapted from the
+nuphos-guide template of nuphos/bot-templates, Copyright 2026 Zeabur, Inc., under
+the Apache License, Version 2.0. The adaptation translated the text to Brazilian
+Portuguese and rewrote it for Mexerica. Its manifest.json and template.json are
+JSON and cannot carry comments. The other templates in that folder are original
+to Mexerica.
+
+- apps/desktop/electron/agent/bot-templates.ts
+
+Additional inherited files modified to offer IA do Mexerica:
+
+- apps/backend/src/config.ts
+- apps/backend/src/lib/claude-code-preview/openab-acp-session.ts
+- apps/backend/src/routes/agent/chat-preview-access.ts
+- apps/backend/src/routes/agent/chat-preview-turn.ts
+- apps/backend/src/lib/claude-code-preview/turn-credential-renewal.ts
+- apps/desktop/electron/main/local-runtime/model-probe.ts
+
+Modified inherited paths for the Mexerica runtime image and release feed:
+
+- apps/backend/src/lib/claude-code-preview/runtime-release.ts
+- apps/backend/src/lib/claude-code-preview/runtime-release.test.ts
+- apps/backend/src/lib/claude-code-preview/runtime-release-testing.ts
+- deploy/compose/.env.example
+- deploy/compose/docker-compose.yml
+- deploy/helm/nuphos/values.yaml
+- deploy/railway/runtime/Dockerfile
+- deploy/helm/nuphos/templates/NOTES.txt
+- deploy/helm/nuphos/templates/runtime.yaml
+- deploy/helm/README.md
+- deploy/railway/.railway/runtime.ts
+- deploy/railway/README.md
+- apps/runtime/image/Dockerfile
+- apps/runtime/image/runtime-start.sh
+- apps/runtime/test/runtime-start.test.mjs
+- apps/runtime/openab/crates/openab-gateway/src/lib.rs
+- apps/runtime/openab/crates/openab-gateway/src/adapters/runtime_pairing.rs
+- apps/runtime/openab/crates/openab-gateway/src/adapters/console/console.js
+- apps/runtime/openab/crates/openab-gateway/src/adapters/console/index.html
+
+Additional inherited files modified so the CLI's command is `mexerica`, with
+`nuphos` kept as its old name, and its messages name Mexerica:
+
+- apps/cli/src/api.rs
+- apps/cli/src/app.rs
+- apps/cli/src/bots.rs
+- apps/cli/install.test.sh
+- apps/cli/src/cli.rs
+- apps/cli/src/shared.rs
+- apps/cli/src/update.rs
+
+Additional inherited file modified for the Mexerica passkey default:
+
+- docs/sign-in-sessions.md
+
+Additional inherited files modified so the Desktop shows and opens the
+Mexerica addresses:
+
+- apps/desktop/electron/main/updater.ts
+- apps/desktop/electron/main/updater.test.ts
+- apps/desktop/src/architecture/canvas/Inspector.tsx
+- apps/desktop/src/views/settings/signInSessionsPresentation.ts
+- apps/desktop/src/views/settings/signInSessionsPresentation.test.ts
+- apps/desktop/src/components/agent/ReplyImage.tsx
+- apps/desktop/src/components/agent/ReplyImage.test.tsx
+- apps/desktop/electron/main/browser-sessions.ts
+
+Additional inherited files modified so health telemetry has no default
+collector and a Box installs only the configured Mexerica CLI installer:
+
+- apps/backend/src/config/platform.ts
+- apps/backend/src/lib/telemetry/report.ts
+- apps/backend/src/lib/telemetry/report.test.ts
+- apps/backend/src/test-preload.ts
+- apps/backend/src/lib/claude-code-preview/box-update.test.ts
+- apps/backend/src/lib/agent/devices/box-update-sweep.ts
+
+Additional inherited files modified to keep AWS by OIDC role and Tailscale by
+OIDC trust credential off until their setup names this server's issuer:
+
+- apps/backend/src/routes/aws-accounts/bind.ts
+- apps/backend/src/routes/tailscale-clients.ts
+- apps/desktop/src/views/bind-account/forms-access.tsx
+- apps/desktop/src/views/bind-account/use-token-state.ts
+- apps/desktop/src/views/iam/shared.tsx
+- apps/desktop/src/views/cloud/connector-suggestions.test.ts
+
+Additional inherited files modified so the bot, OAuth clients, passkeys and
+sign-in links use the Mexerica addresses:
+
+- apps/backend/src/config/core.ts
+- apps/backend/src/lib/agent/builtin-skills/linear-skill.test.ts
+- apps/backend/src/lib/agent/builtin-skills/skills/architecture-diagram/SKILL.md
+- apps/backend/src/lib/agent/builtin-skills/skills/design-canvas/SKILL.md
+- apps/backend/src/lib/agent/builtin-skills/skills/linear/scripts/issue-create.sh
+- apps/backend/src/lib/agent/builtin-skills/skills/nuphos-api/references/gui-routes.md
+- apps/backend/src/lib/byos/plaud.ts
+- apps/backend/src/lib/byos/posthog-oauth.ts
+- apps/backend/src/lib/identity/google.ts
+- apps/backend/src/lib/identity/mfa-passkeys.ts
+- apps/backend/src/lib/identity/mfa.test.ts
+- apps/backend/src/routes/agent/chat-channel-messages.ts
+- apps/backend/src/routes/agent/chat-system-messages.ts
+- apps/backend/src/routes/auth-native.test.ts
+- apps/backend/src/routes/auth-social.test.ts
+- apps/backend/src/routes/cli-auth.ts
+
+Inherited files modified to show a Bot the Composio catalog connections enabled
+for it, in its opening text and in one skill:
+
+- apps/backend/src/lib/claude-code-preview/hidden-skills.ts
+- apps/backend/src/lib/claude-code-preview/preview-prompt.ts
+
+Inherited files modified to check each Bot's permissions on a connection before a
+call reaches it, and to edit those permissions in the Bot's details:
+
+- apps/backend/src/index-app.ts
+- apps/backend/src/lib/agent/tools-sessions.test.ts
+- apps/backend/src/lib/agent/tools-sessions.ts
+- apps/backend/src/lib/mcp/proxy.test.ts
+- apps/backend/src/lib/mcp/proxy.ts
+- apps/backend/src/routes/composio.test.ts
+- apps/backend/src/routes/personal-credentials.ts
+- apps/backend/src/routes/route-access.json
+- apps/desktop/electron/main/channels-app.ts
+- apps/desktop/electron/preload-parts/api-k8s-app.ts
+- apps/desktop/src/api/app-api.ts
+- apps/desktop/src/api/window-app.ts
+- apps/desktop/src/components/channels/BotAccessSection.tsx
+- apps/desktop/src/i18n/locales/*.json
+
+Inherited files modified to route official query-only MCP connectors through
+the backend proxy and bind their grants to the registered revision:
+
+- apps/backend/src/lib/mcp/session-servers.ts
+- apps/backend/src/lib/mcp/team-servers.ts
+- apps/backend/src/routes/agent/credential-options-extra.ts
+- apps/backend/src/routes/team-mcp-servers.ts
+
+Modified paths for the Mexerica phone app ids in push registration:
+
+- apps/backend/src/config/messaging.ts
+- apps/backend/src/routes/push-devices.ts
+- apps/backend/src/routes/push-devices.test.ts
+
+Additional inherited files modified so a Bot's share shortcut on Android opens
+the chat through the app's own link for the configured server:
+
+- apps/android/app/src/main/java/ai/nuphos/android/session/BotShareShortcuts.kt
+- apps/android/app/src/test/java/ai/nuphos/android/session/BotShareShortcutsTest.kt
+
+Additional inherited test adapted to the required API origin of agent tokens:
+
+- apps/backend/src/routes/board-folders.mongo.test.ts
+
+Additional inherited files modified so bot template imports keep email and
+calendar routines manual:
+
+- apps/backend/src/lib/agent/bot-import/routine-trigger.ts
+- apps/backend/src/lib/agent/bot-import/operations-events.test.ts
+
+Modified paths for the Mexerica name, art and links in the Android app:
+
+- apps/android/README.md
+- apps/android/app/src/main/java/ai/nuphos/android/MainActivity.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/components/AgentAvatar.kt
+- apps/android/app/src/main/java/ai/nuphos/android/notifications/NotificationAvatars.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/connectors/ConnectorLogo.kt
+- apps/android/app/src/main/java/ai/nuphos/android/data/ConsentInterceptor.kt
+- apps/android/app/src/main/java/ai/nuphos/android/data/NuphosApi.kt
+- apps/android/app/src/main/java/ai/nuphos/android/data/SseClient.kt
+- apps/android/app/src/main/java/ai/nuphos/android/desktop/RfbProtocol.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/ConversationModels.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/RuntimeIdentity.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/SignInSessions.kt
+- apps/android/app/src/main/java/ai/nuphos/android/notifications/LocalNotifications.kt
+- apps/android/app/src/main/java/ai/nuphos/android/notifications/PushNotifications.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/onboarding/NotificationsPage.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/BotArchive.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/OpenQuestions.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/RuntimeDetailStore.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/NewBoxSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/BrowserDockDialog.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/AppIconPicker.kt
+- apps/android/app/src/main/java/ai/nuphos/android/voice/MicrophoneTake.kt
+- apps/android/app/src/main/java/ai/nuphos/android/voice/VoiceInput.kt
+- apps/android/app/src/main/java/ai/nuphos/android/voice/VoiceServices.kt
+- apps/android/app/src/main/java/ai/nuphos/android/voice/WhisperTransport.kt
+- apps/android/app/src/test/java/ai/nuphos/android/ConversationActionsTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/SessionMentionTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/SignInSessionsTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/chats/BotQuestionsTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/desktop/RfbProtocolTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/voice/VoiceInputTest.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/ChatSession.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/login/ServerSettings.kt
+
+Inherited files modified to run actions of the connections a person added from
+the Composio catalog, through one route the Bot's permissions guard:
+
+- apps/backend/src/routes/teams/conversation-api-routes.ts
+
+Modified paths for the Mexerica name, art, ids and links in the iOS app (apps/ios/nuphos-ios/NubieOnboarding.json cannot carry a notice; its asset catalogs under *.xcassets are replaced art):
+
+- apps/ios/BotAvatars/BotAvatars.swift
+- apps/ios/ExportOptions.plist
+- apps/ios/NuphosNotifications/NuphosNotifications.entitlements
+- apps/ios/NuphosShare/Info.plist
+- apps/ios/NuphosShare/NuphosShare.entitlements
+- apps/ios/README.md
+- apps/ios/ShareSupport/SharePayloadLimits.swift
+- apps/ios/ShareSupport/SharedShareSession.swift
+- apps/ios/Shared/SessionLink.swift
+- apps/ios/Shared/TurnActivityCard.swift
+- apps/ios/docs/system-sharing.md
+- apps/ios/nuphos-ios/Models/AgentRuntime.swift
+- apps/ios/nuphos-ios/Models/Channel.swift
+- apps/ios/nuphos-ios/Models/Connector.swift
+- apps/ios/nuphos-ios/NubieOnboarding.json
+- apps/ios/nuphos-ios/Services/Analytics.swift
+- apps/ios/nuphos-ios/Services/Chat/AgentChatAPI.swift
+- apps/ios/nuphos-ios/Services/Chat/BotQuestions.swift
+- apps/ios/nuphos-ios/Services/Chat/ChatModels.swift
+- apps/ios/nuphos-ios/Services/Chat/ChatSession.swift
+- apps/ios/nuphos-ios/Services/Chat/MarkdownImages.swift
+- apps/ios/nuphos-ios/Services/Chat/NubieOnboardingImport.swift
+- apps/ios/nuphos-ios/Services/Chat/OpenQuestions.swift
+- apps/ios/nuphos-ios/Services/Chat/SSEClient.swift
+- apps/ios/nuphos-ios/Services/Desktop/DesktopSession.swift
+- apps/ios/nuphos-ios/Services/Desktop/RFBClient.swift
+- apps/ios/nuphos-ios/Services/NuphosAPIBase.swift
+- apps/ios/nuphos-ios/Services/Passkeys.swift
+- apps/ios/nuphos-ios/Services/SignInSessions.swift
+- apps/ios/nuphos-ios/Services/VoiceDictation.swift
+- apps/ios/nuphos-ios/Views/Chat/AssistantMarkdown.swift
+- apps/ios/nuphos-ios/Views/Chat/DockPanel.swift
+- apps/ios/nuphos-ios/Views/Home/AgentDetailView.swift
+- apps/ios/nuphos-ios/Views/Home/AgentPage.swift
+- apps/ios/nuphos-ios/Views/Home/AgentSetupSheet.swift
+- apps/ios/nuphos-ios/Views/Home/AppIconPicker.swift
+- apps/ios/nuphos-ios/Views/Home/ChatComposerBar.swift
+- apps/ios/nuphos-ios/Views/Home/CloudOnboardingTour.swift
+- apps/ios/nuphos-ios/Views/Home/CredentialPickerSheet.swift
+- apps/ios/nuphos-ios/Views/Home/MobileOnboardingEntry.swift
+- apps/ios/nuphos-ios/Views/Home/MobileOnboardingPreview.swift
+- apps/ios/nuphos-ios/Views/Home/NewBoxView.swift
+- apps/ios/nuphos-ios/Views/Home/OnboardingWelcome.swift
+- apps/ios/nuphos-ios/Views/Home/RuntimePickerSheet.swift
+- apps/ios/nuphos-ios/Views/Home/RuntimeSetupGuide.swift
+- apps/ios/nuphos-ios/Views/Home/RuntimesPage.swift
+- apps/ios/nuphos-ios/Views/Home/SessionMention.swift
+- apps/ios/nuphos-ios/Views/TwoFactorView.swift
+- apps/ios/nuphos-ios/nuphos-ios.entitlements
+- apps/ios/tests/BotQuestionsTests.swift
+- apps/ios/tests/PastedFileTests.swift
+- apps/ios/tests/PreviewIsolationTests.swift
+- apps/ios/tests/SessionLinkTests.swift
+- apps/ios/tests/SessionMentionTests.swift
+- apps/ios/tests/SignInSessionsTests.swift
+- apps/ios/tests/channel-polling-simulator.sh
+- apps/ios/tests/fixtures/README.md
+- apps/ios/tests/scroll-simulator.sh
+- apps/ios/tests/session-link-simulator.sh
+- apps/ios/nuphos-ios/Views/Chat/ConversationView.swift
+- apps/ios/nuphos-ios/Views/Chat/MediaPager.swift
+- apps/ios/nuphos-ios/Views/Components/AgentAvatar.swift
+- apps/ios/nuphos-ios/Views/Components/AvatarView.swift
+- apps/ios/nuphos-ios/Views/Home/TeamPickerView.swift
+- apps/ios/nuphos-ios/Views/MfaCodeEntry.swift
+- apps/ios/tests/run.sh
+- apps/ios/nuphos-ios/Services/Chat/TransferFiles.swift
+- apps/ios/tests/TransferFilesTests.swift
+- apps/ios/nuphos-ios/Views/Chat/TransferCard.swift
+- apps/ios/nuphos-ios/InfoPlist.xcstrings
+- apps/ios/UITests/RuntimeSetupBoxStatesUITests.swift
+- apps/ios/nuphos-ios/Models/OnboardingConnectors.swift
+- apps/ios/UITests/UnlistedChatLinkUITests.swift
+- apps/ios/NuphosWidgets/NuphosWidgets.entitlements
+- apps/ios/BotAvatars/BotWidgetSnapshot.swift
+- apps/ios/UITests/BotWidgetsUITests.swift
+- apps/ios/UITests/AgentSummaryUITests.swift
+- apps/ios/UITests/AnsweredQuestionUITests.swift
+- apps/ios/UITests/BotMentionUITests.swift
+- apps/ios/UITests/ChannelBubbleFillUITests.swift
+- apps/ios/UITests/ChannelMessageMenuUITests.swift
+- apps/ios/UITests/ChannelReplyStyleUITests.swift
+- apps/ios/UITests/ChannelWakeLineUITests.swift
+- apps/ios/UITests/CodeBlockWidthUITests.swift
+- apps/ios/UITests/DockPanelUITests.swift
+- apps/ios/UITests/IntegrationQuestionUITests.swift
+- apps/ios/UITests/MarkdownImageUITests.swift
+- apps/ios/UITests/MarkdownTableSelectionUITests.swift
+- apps/ios/UITests/ReplyFilesUITests.swift
+- apps/ios/UITests/RuntimeOfflineUITests.swift
+- apps/ios/UITests/SecretFormUITests.swift
+- apps/ios/UITests/SelectionHandleDragUITests.swift
+- apps/ios/UITests/StopRefusedUITests.swift
+- apps/ios/UITests/TeamWideCredentialsUITests.swift
+- apps/ios/UITests/ToolCardUITests.swift
+- apps/ios/UITests/TurnRetryUITests.swift
+- apps/ios/UITests/UsageHoldNoticeUITests.swift
+- apps/ios/UITests/WorkFoldLabelUITests.swift
+
+Modified paths for the phone file citations, sign-in text and passkey change:
+
+- apps/android/app/src/main/java/ai/nuphos/android/data/Passkeys.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/ReplyFiles.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/MfaCode.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/components/MarkdownText.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/login/LoginScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/TwoFactorSheet.kt
+- apps/ios/tests/MarkdownImagesTests.swift
+
+Modified paths for the Nuphos v0.153.1 update (brand, the mexerica:// return of
+the phone sign-in to the member's own account, translations and moved tests):
+
+- apps/android/app/src/androidTest/java/ai/nuphos/android/OnboardingPersonalConnectFixtureDeviceTest.kt
+- apps/android/app/src/androidTest/java/ai/nuphos/android/OnboardingPersonalConnectLiveDeviceTest.kt
+- apps/android/app/src/androidTest/java/ai/nuphos/android/OwnCredentialCardFixtureDeviceTest.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/OnboardingConnectors.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/ConnectorsStore.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/PersonalCredentialFlow.kt
+- apps/android/app/src/main/res/values-es/strings_widget.xml
+- apps/android/app/src/main/res/values-fr/strings.xml
+- apps/android/app/src/main/res/values-fr/strings_agent.xml
+- apps/android/app/src/main/res/values-fr/strings_box.xml
+- apps/android/app/src/main/res/values-fr/strings_box_delete.xml
+- apps/android/app/src/main/res/values-fr/strings_chat.xml
+- apps/android/app/src/main/res/values-fr/strings_composer.xml
+- apps/android/app/src/main/res/values-fr/strings_connectors.xml
+- apps/android/app/src/main/res/values-fr/strings_conversation_text.xml
+- apps/android/app/src/main/res/values-fr/strings_onboarding.xml
+- apps/android/app/src/main/res/values-fr/strings_profile.xml
+- apps/android/app/src/main/res/values-fr/strings_shell.xml
+- apps/android/app/src/main/res/values-fr/strings_store_text.xml
+- apps/android/app/src/main/res/values-fr/strings_widget.xml
+- apps/android/app/src/main/res/values-in/strings_widget.xml
+- apps/android/app/src/main/res/values-ja/strings_widget.xml
+- apps/android/app/src/main/res/values-ko/strings_widget.xml
+- apps/android/app/src/main/res/values-th/strings_widget.xml
+- apps/android/app/src/main/res/values-zh-rCN/strings_widget.xml
+- apps/android/app/src/main/res/values-zh-rTW/strings_widget.xml
+- apps/android/app/src/main/res/values/strings_widget.xml
+- apps/android/app/src/test/java/ai/nuphos/android/NubieOnboardingImportTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/connectors/PersonalCredentialSignInTest.kt
+- apps/backend/src/lib/agent/channel-chat.ts
+- apps/desktop/src/i18n/locales/fr.json
+- apps/ios/nuphos-iosTests/AppLinkTests.swift
+- apps/ios/nuphos-iosTests/BotQuestionsTests.swift
+- apps/ios/nuphos-iosTests/MarkdownImagesTests.swift
+- apps/ios/nuphos-iosTests/MobileOnboardingGateTests.swift
+- apps/ios/nuphos-iosTests/PastedFileTests.swift
+- apps/ios/nuphos-iosTests/PreviewIsolationTests.swift
+- apps/ios/nuphos-iosTests/SessionLinkTests.swift
+- apps/ios/nuphos-iosTests/SessionMentionTests.swift
+- apps/ios/nuphos-iosTests/SignInSessionsTests.swift
+- apps/ios/nuphos-iosTests/TransferFilesTests.swift
+- scripts/e2e/delete-team-step-up-scenario.ts
+- apps/android/app/src/test/java/ai/nuphos/android/OnboardingConnectorsTest.kt
+- apps/android/app/src/androidTest/java/ai/nuphos/android/BotWidgetFixtureDeviceTest.kt
+- apps/desktop/src/components/channels/useBotCredentials.ts
+- apps/desktop/src/components/channels/useBotCredentials.test.ts
+- apps/ios/nuphos-iosTests/BotAvatarTests.swift
+- apps/ios/tests/StringCatalogTests.swift
+
+Inherited files modified to show the Mexerica Plugins brand in connector copy:
+
+- apps/android/app/src/main/java/ai/nuphos/android/data/AgentChatApi.kt
+- apps/backend/src/lib/agent/builtin-skills/skills/figma/SKILL.md
+- apps/backend/src/lib/agent/builtin-skills/skills/supabase/SKILL.md
+- apps/backend/src/lib/agent/builtin-skills/skills/trello/SKILL.md
+- apps/backend/src/lib/agent/builtin-skills/skills/triggers/SKILL.md
+- apps/backend/src/lib/agent/builtin-skills/skills/vercel/SKILL.md
+- apps/backend/src/lib/errors.ts
+- apps/desktop/electron/atlas/error.ts
+- apps/desktop/src/views/connector-info/trelloLoader.ts
+
+Modified paths for the Mexeriquinha Bot faces on the phones:
+
+- apps/android/app/src/androidTest/java/ai/nuphos/android/BotsPageFixtureDeviceTest.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/BotAvatars.kt
+- apps/android/app/src/main/java/ai/nuphos/android/notifications/NotificationSender.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chats/NewBotSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/onboarding/ClaimPage.kt
+- apps/android/app/src/test/java/ai/nuphos/android/AgentIdentityParityTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/BotsTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/ClaimPageTest.kt
+- apps/android/app/src/test/java/ai/nuphos/android/notifications/NotificationSenderTest.kt
+- apps/backend/src/lib/push/fcm.test.ts
+- apps/backend/src/lib/push/fcm.ts
+- apps/backend/src/lib/push/notification-identity.test.ts
+- apps/backend/src/lib/push/notification-identity.ts
+- apps/ios/NuphosWidgets/BotWidgets.swift
+- apps/ios/UITests/NotificationAvatarUITests.swift
+- apps/ios/nuphos-ios/Views/Home/NewBotSheet.swift
+- apps/ios/nuphos-ios/Views/Home/OnboardingBoxModel.swift
+- apps/ios/tests/BotAvatarTests.swift
+
+Modified inherited paths for OpenCode usage in the usage meter:
+
+- apps/backend/src/lib/claude-code-preview/runtime-fallback.ts
+- apps/backend/src/lib/claude-code-preview/runtime-quota-probe.ts
+- apps/backend/src/lib/claude-code-preview/runtime-quota.ts
+- apps/desktop/electron/main/local-runtime/agent-cli-usage.ts
+
+apps/backend/src/mexerica/opencode-quota.ts and
+apps/backend/src/mexerica/opencode-usage-program.ts adapt the opencodeQuota
+function of Tucano (github.com/eduwxyz/tucano, src/core/engines/opencode-v2.ts,
+release 0.3.3), used under the Apache License, Version 2.0.
+
+Inherited files modified for the chat message queue (queue first and reorder
+what waits):
+
+- apps/backend/.env.example
+- apps/backend/src/config.ts
+- apps/backend/src/routes/agent.ts
+- apps/backend/src/routes/route-access.json
+- apps/android/app/src/main/java/ai/nuphos/android/session/ChatSession.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ConversationScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ServerQueuedMessages.kt
+- apps/desktop/electron/main.ts
+- apps/desktop/src/api/app-api.ts
+- apps/desktop/src/components/agent/panel/Composer.tsx
+- apps/desktop/src/components/agent/panel/QueuedStrip.tsx
+- apps/desktop/src/components/agent/panel/panelViews.tsx
+- apps/desktop/src/components/agent/panel/queuedAutoSend.ts
+- apps/desktop/src/components/agent/panel/sendRouting.ts
+- apps/desktop/src/i18n/locales/ (es, fr, id, ja, ko, pt-BR, th, zh-CN, zh-TW)
+
+Modified paths for turning off the Google code-exchange sign-in route unless
+the server turns it on (the decision is in
+apps/backend/src/mexerica/legacy-google-sign-in.ts):
+
+- apps/backend/src/routes/auth.ts
+- apps/backend/src/routes/auth-native.test.ts
+- apps/backend/src/lib/identity/mfa.test.ts
+- apps/desktop/src/views/settings/SettingsSectionBody.tsx
+- apps/desktop/src/i18n/locales/ (es, fr, id, ja, ko, pt-BR, th, zh-CN, zh-TW)
+- apps/ios/Shared/Localizable.xcstrings
+- apps/ios/nuphos-ios/Services/Chat/ChatSession.swift
+- apps/ios/nuphos-ios/Views/Chat/ConversationView.swift
+- apps/ios/tests/run.sh
+
+Modified paths for the connector category and GitHub account names on the phones:
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/connectors/ConnectorsPage.kt
+- apps/ios/nuphos-ios/Views/Connectors/ConnectorsPage.swift
+
+Modified inherited paths so a Mexerica Plugins connect card is closed together
+with what it grants and never opens again, and an MCP server is saved without
+following a redirect:
+
+- apps/backend/src/lib/agent/decision-answer.ts
+- apps/backend/src/lib/agent/decision-answer.test.ts
+- apps/backend/src/routes/agent/routes-conversation-decisions.ts
+- apps/desktop/electron/atlas/mcp-servers.ts
+
+Modified paths for the runtime 0.1.91 update (share suggestions kept in the
+Mexerica app group, and Bot widgets that show a Bot's state, never its posts):
+
+- apps/android/app/src/main/java/ai/nuphos/android/widget/BotWidgetViews.kt
+- apps/ios/nuphos-ios/Services/BotShareSuggestions.swift
+
+Emoji reactions on messages (backend). The reaction routes, the reactions
+field, the message_react tool and their tests come from the Nuphos pull request
+nuphos/nuphos#5989 at commit 9d7b7cf5819549e1ccbdecb4e912148eb8f58379,
+Copyright 2026 Zeabur Inc., under the Apache License, Version 2.0, taken as
+proposed before its release. The MEXERICA_REACTIONS switch, the per-person
+choice for the bot's reactions and emoji, and the note that shows the bot new
+reactions to its replies are in apps/backend/src/mexerica/reactions/. Inherited
+files modified for them:
+
+- apps/backend/.env.example
+- apps/backend/src/config.ts
+- apps/backend/src/lib/agent/channel-chat.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/index.ts
+- apps/backend/src/routes/agent.ts
+- apps/backend/src/routes/agent/chat-post-run.ts
+- apps/backend/src/routes/agent/chat-preview-prepare.ts
+- apps/backend/src/routes/mcp/transcript.ts
+- apps/backend/src/routes/agent/routes-channels.ts
+- apps/backend/src/routes/agent/routes-chat-post.ts
+- apps/backend/src/routes/agent/routes-message-reactions.test.ts
+- apps/backend/src/routes/agent/routes-message-reactions.ts
+- apps/backend/src/routes/agent/types.ts
+- apps/backend/src/routes/route-access.json
+- apps/backend/src/test-preload.ts
+
+Emoji reactions on messages (Desktop). The reaction chips, the emoji picker,
+who reacted and their tests come from the Nuphos pull request nuphos/nuphos#5990
+at commit 83da2a6ddcf1ce8567edbd3c59aee2b4d7f9b5a3, Copyright 2026 Zeabur Inc.,
+under the Apache License, Version 2.0, taken as proposed before its release. The
+picker is frimousse (MIT License) with emoji names bundled from emojibase-data
+(MIT License). Asking the server
+before showing reactions and the Settings switch for the bot's reactions and
+emoji are in apps/desktop/src/mexerica/reactions/ and
+apps/desktop/electron/mexerica/. Inherited files modified for them:
+
+- apps/desktop/electron/main.ts
+- apps/desktop/src/components/agent/panel/messageActions.tsx
+- apps/desktop/src/components/reactions/emojiData.ts
+- apps/desktop/src/components/reactions/useReactionTarget.ts
+- apps/desktop/src/i18n/locales/ (es, fr, id, ja, ko, pt-BR, th, zh-CN, zh-TW)
+- apps/desktop/src/views/SettingsPage.tsx
+- apps/desktop/src/views/settings/SettingsSectionBody.tsx
+
+Modified paths for Mexerica's own data in the team ZIP checklist and in team
+and account deletion:
+
+- apps/backend/src/lib/team-migration/export.ts
+- apps/desktop/src/views/settings/ImportTeamButton.tsx
+
+Inherited files modified for WhatsApp by bot (off unless MEXERICA_WHATSAPP is
+true; the backend package files cannot carry a notice):
+
+- README.md
+- apps/backend/.env.example
+- apps/backend/bun.lock
+- apps/backend/package.json
+- apps/backend/src/config.ts
+- apps/backend/src/index-app.ts
+- apps/backend/src/routes/route-access.json
+
+apps/whatsapp-bridge is a separate program under the GNU General Public License,
+version 3 only (GPL-3.0-only, apps/whatsapp-bridge/LICENSE), Copyright 2026
+Guilherme Vasques Ltda. It is the only part of this repository that uses the
+Baileys library (MIT, WhiskeySockets/Baileys), which depends on libsignal-node
+(GPL-3.0, WhiskeySockets/libsignal-node). It runs as its own separate process:
+beside the server it talks over a local Unix socket, and on a bot's own computer
+(MEP-397) it is staged as a separate component the Desktop/CLI host launches and
+pipes to the device tunnel, keeping its session and inbox sealed on that computer.
+The server and the rest of this repository stay under the Apache License,
+Version 2.0 and never import the bridge; the bridge's source is this folder.
+
+Modified inherited paths for the Mexerica download site (download.mexerica.app),
+where Desktop updates and CLI releases are published:
+
+- apps/backend/src/routes/cli.ts
+- apps/cli/tests/update_backend.rs
+
+Modified paths for skill packs from official sources:
+
+- apps/desktop/src/views/skills/GithubSkillActions.tsx
+- apps/backend/src/routes/team-skills.ts
+- apps/backend/src/lib/agent/skill-store/github/updates.test.ts
+- apps/backend/src/lib/agent/skill-store/github/updates.ts
+- apps/backend/src/lib/agent/skill-store/service/delete.ts
+- apps/backend/src/lib/agent/skill-store/skills-s3.ts
+- apps/backend/src/lib/agent/tools-team-skills.e2e.test.ts
+- apps/backend/src/lib/agent/tools-team-skills.ts
+
+Inherited files modified for Connect your AI on iOS (the cards, their marks and
+their tests are in apps/ios/nuphos-ios/Mexerica/ConnectAiCards.swift,
+apps/ios/nuphos-ios/Mexerica/ConnectAiMark.swift and
+apps/ios/tests/ConnectAiCardsTests.swift):
+
+- apps/ios/nuphos-ios/Views/Home/NewRuntimeSheet.swift
+
+Inherited files modified for emoji reactions on the phones:
+
+- apps/android/app/src/main/java/ai/nuphos/android/model/Channel.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/ChatModels.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/ChannelSession.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/ChatSession.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ConversationScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chats/ChannelScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/ProfileSheet.kt
+- apps/ios/Shared/Localizable.xcstrings
+- apps/ios/nuphos-ios/Models/Channel.swift
+- apps/ios/nuphos-ios/Services/Chat/ChannelSession.swift
+- apps/ios/nuphos-ios/Services/Chat/ChatModels.swift
+- apps/ios/nuphos-ios/Services/Chat/ChatSession.swift
+- apps/ios/nuphos-ios/Views/Chat/ChannelView.swift
+- apps/ios/nuphos-ios/Views/Chat/ConversationView.swift
+- apps/ios/nuphos-ios/Views/Home/ProfileSheet.swift
+- apps/ios/tests/run.sh
+
+Inherited file modified so the team deletion text says what goes right away:
+
+- apps/desktop/src/views/settings/DangerZone.tsx
+
+Inherited files modified so the cloud-account setup shortcut shows a short line in
+the chat and hands the bot its full instruction in a part the chat never draws
+(additions only):
+
+- apps/backend/src/lib/claude-code-preview/preview-history-preamble.ts
+- apps/backend/src/routes/agent/chat-preview-prepare.ts
+- apps/desktop/src/app/workspace/useWorkspaceScopeActions.tsx
+- apps/desktop/src/components/agent/panel/attachments.ts
+- apps/desktop/src/components/agent/panel/composerMentionChips.ts
+- apps/desktop/src/components/agent/panel/ctx.ts
+- apps/desktop/src/components/agent/panel/model.ts
+- apps/desktop/src/components/agent/panel/panelHomeView.tsx
+- apps/desktop/src/components/agent/panel/parts.ts
+- apps/desktop/src/components/agent/panel/persistence.ts
+- apps/desktop/src/components/agent/panel/toUiMessages.ts
+- apps/desktop/src/components/agent/panel/useComposerSeed.ts
+- apps/desktop/src/components/agent/panel/useTurnDispatch.ts
+- apps/desktop/src/i18n/locales/es.json
+- apps/desktop/src/i18n/locales/fr.json
+- apps/desktop/src/i18n/locales/id.json
+- apps/desktop/src/i18n/locales/ja.json
+- apps/desktop/src/i18n/locales/ko.json
+- apps/desktop/src/i18n/locales/pt-BR.json
+- apps/desktop/src/i18n/locales/th.json
+- apps/desktop/src/i18n/locales/zh-CN.json
+- apps/desktop/src/i18n/locales/zh-TW.json
+- apps/desktop/src/views/BindAccountDialog.tsx
+- apps/desktop/src/views/ConnectorInfoView.tsx
+- apps/desktop/src/views/bind-account/cli-setup.tsx
+- apps/desktop/src/views/cloud/team-home-bind-flow.tsx
+
+Inherited files modified for Connect your AI on Desktop (the cards, their
+catalog, logos and own OpenCode runtimes are in
+apps/desktop/src/mexerica/connect-ai/ and apps/desktop/electron/mexerica/):
+
+- apps/desktop/src/components/agent/panel/RuntimeSelector.tsx
+- apps/desktop/src/components/agent/panel/SelectorBoxMenu.tsx
+- apps/desktop/src/components/agent/panel/icons.tsx
+- apps/desktop/src/components/channels/BotRuntimeSection.tsx
+- apps/desktop/src/views/settings/RuntimeInstanceCard.tsx
+
+Inherited files modified so a bot can send its Mexeriquinha sticker, which the
+reply carries as its emoji plus a part the apps draw (additions only):
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ConversationScreen.kt
+- apps/backend/src/lib/claude-code-preview/preview-tools/index.ts
+- apps/backend/src/routes/agent/chat-preview-finish.ts
+- apps/desktop/src/components/agent/panel/parts.ts
+- apps/desktop/src/components/agent/panel/persistence.ts
+- apps/desktop/src/components/agent/panel/renderPartRange.tsx
+- apps/desktop/src/components/agent/panel/toUiMessages.ts
+- apps/ios/nuphos-ios/Views/Chat/ConversationView.swift
+- apps/ios/tests/run.sh
+
+Additional inherited files modified so a live voice call ends at once when the
+person withdraws AI sharing consent or asks to delete the account:
+
+- apps/backend/src/lib/identity/account-deletion.ts
+- apps/backend/src/lib/identity/account-readiness.test.ts
+- apps/backend/src/lib/identity/ai-consent.ts
+
+Additional inherited file modified so a live voice call can read the permission
+card it approves exactly as it was asked:
+
+- apps/backend/src/lib/claude-code-preview/openab-permission-bridge.ts
+
+Additional inherited file modified to record import cycles of the inherited
+turn runner that the voice relay now reaches; it cannot carry a notice:
+
+- scripts/import-cycles.baseline.json
+
+Modified paths for the Nuphos v0.154.0 update (public Bots stay off unless the
+server sets MEXERICA_PUBLIC_BOTS, an agent's own sign-in stays apart from the
+macOS login Keychain, and Mexerica's reactions, queue, device apps and session
+checks are kept beside the new code). The switch and its tests are in
+apps/backend/src/config/mexerica-public-bots.ts and
+apps/backend/src/mexerica/public-bots*.ts (with the sweep that takes Bots out of
+teammates' chats while off), and the Bot an agent makes in
+apps/backend/src/mexerica/bot-from-maker.ts:
+
+- apps/backend/.env.example
+- apps/backend/src/config.ts
+- apps/backend/src/index-app.ts
+- apps/backend/src/lib/agent/bot-guest-chats.ts
+- apps/backend/src/lib/agent/bot-guest-chats.test.ts
+- apps/backend/src/lib/agent/bots.ts
+- apps/backend/src/lib/agent/channel-chat.ts
+- apps/backend/src/lib/agent/channel-chat.test.ts
+- apps/backend/src/lib/agent/db/bot-guests.ts
+- apps/backend/src/lib/agent/db/bot-membership.ts
+- apps/backend/src/lib/agent/db/bot-membership-public.test.ts
+- apps/backend/src/lib/agent/db/channel-notes.ts
+- apps/backend/src/lib/agent/team-directory.ts
+- apps/backend/src/lib/agent/thread-turn-lost.test.ts
+- apps/backend/src/lib/agent/tools-sessions.ts
+- apps/backend/src/lib/agent/tools-sessions.test.ts
+- apps/backend/src/lib/claude-code-preview/nuphos-tools-mcp.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/channels.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/index.ts
+- apps/backend/src/lib/claude-code-preview/runtime-quota.test.ts
+- apps/backend/src/routes/agent/routes-channels.test.ts
+- apps/backend/src/routes/route-access.json
+- apps/desktop/electron/main/local-runtime/agent-cli-usage.ts
+- apps/desktop/electron/main/local-runtime/agent-home.test.ts
+- apps/desktop/electron/main/local-runtime/vault-token.test.ts
+- apps/desktop/electron/main/local-runtime/vault-token.ts
+- apps/ios/nuphos-ios/Services/Chat/ChatSession.swift
+- apps/ios/nuphos-ios/Views/Chat/ChannelView.swift
+
+Modified paths for the Nuphos v0.155.0 update (a token bound to one Bot stays
+limited to its Bot's channels and is refused at /mcp, a Bot posts nowhere it is
+only a teammate's guest while public Bots are off, and the runtime keeps
+Mexerica's OpenCode bridge beside Grok's wait for its MCP servers):
+
+- apps/backend/src/lib/claude-code-preview/preview-tools/channel-members.ts
+- apps/backend/src/routes/mcp.ts
+- apps/backend/src/routes/mcp.test.ts
+- apps/runtime/image/acp-shim.mjs
+
+Modified paths for the Nuphos v0.176.0 update (a turn whose own computer
+dropped keeps its own end, a waiting message sent now as a steer is reserved so
+the queue cannot also run it, and the team deletion copy says both that
+computers go at once and that Mexerica erases the rest of the team's data after
+30 days):
+
+- apps/backend/src/lib/agent/session-released.ts
+- apps/backend/src/routes/agent/chat-preview-run.ts
+- apps/backend/src/routes/agent/routes-conversation-runtime.ts
+- apps/backend/src/routes/agent/shared-turn-control.test.ts
+- apps/backend/src/routes/agent/steer-queue-flow.test.ts
+- apps/desktop/src/views/settings/dangerZoneCopy.test.ts
+
+Modified paths for connecting Google to an existing account and for creating
+accounts with Google only on addresses Google runs (the decisions are in
+apps/backend/src/mexerica/google-signup.ts and google-link.ts; the Desktop
+screen is apps/desktop/src/mexerica/GoogleAccountSection.tsx):
+
+- apps/backend/src/lib/identity/social.ts
+- apps/backend/src/routes/auth-social.ts
+- apps/backend/src/routes/auth-social.test.ts
+- apps/backend/src/routes/route-access.json
+- apps/desktop/electron/auth/native.ts
+- apps/desktop/electron/auth/pages.ts
+- apps/desktop/electron/auth/plan.ts
+- apps/desktop/src/views/settings/SettingsSectionBody.tsx
+- apps/desktop/src/views/settings/settingsNav.ts
+- apps/desktop/src/i18n/locales/ (es, fr, id, ja, ko, pt-BR, th, zh-CN, zh-TW)
+- docs/auth/social-login.md
+
+Modified inherited paths for the Mexerica open-source release preparation
+(canonical Apache-2.0 LICENSE and trademark/governance alignment, removal of
+unused upstream artwork under assets/ and apps/desktop/public/, repository
+gating of inherited workflows, Dependabot/manifest metadata normalization, and
+documentation updates; package.json files and apps/runtime/NOTICE cannot carry a
+comment notice):
+
+- .github/ISSUE_TEMPLATE/config.yml
+- .github/dependabot.yml
+- .github/workflows/ci-cache.yml
+- .github/workflows/desktop-deps-cache.yml
+- .github/workflows/ios-ui.yml
+- .github/workflows/openab-cache.yml
+- .github/workflows/release-failure-alert.yml
+- .github/workflows/runtime-release.yml
+- .gitignore
+- CONTRIBUTING.md
+- TRADEMARK.md
+- apps/android/RELEASE.md
+- apps/android/package.json
+- apps/desktop/README.md
+- apps/desktop/scripts/render-app-icons.mjs
+- apps/ios/package.json
+- apps/runtime/NOTICE
+- apps/runtime/README.md
+- apps/runtime/package.json
+- apps/runtime/test/publish-gate.test.mjs
+- deploy/helm/nuphos/Chart.yaml
+- deploy/railway/package.json
+- docs/releases.md
+- packages/design-tokens/README.md
+- packages/design-tokens/package.json
+
+Inherited files modified to offer the API key first for Claude Code and Codex,
+with a custom address under Advanced:
+
+- apps/desktop/src/views/settings/BoxAgentSetup.test.tsx
+- apps/desktop/src/views/settings/BoxAgentSetup.tsx
+- apps/desktop/src/views/settings/MethodRows.tsx
+- apps/desktop/src/views/settings/RuntimeLoginBody.test.tsx
+
+Inherited files modified for Connect your AI on Android (the cards, their marks
+and their tests are in apps/android/app/src/main/java/ai/nuphos/android/mexerica/
+and apps/android/app/src/test/java/ai/nuphos/android/mexerica/):
+
+- apps/android/app/src/main/java/ai/nuphos/android/session/NewRuntimeStore.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/AgentChip.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/NewRuntimeSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/RuntimeChoiceList.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/RuntimeSetupSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/RuntimesPage.kt
+
+Inherited files modified for Connect your AI in the agent runtime (the cards
+and their sign-in are in apps/runtime/image/mexerica/connect-ai-login.mjs):
+
+- apps/desktop/local-runtime/bundle-stamp.mjs
+- apps/desktop/local-runtime/prepare.mjs
+- apps/runtime/image/opencode-login.mjs
+
+Inherited files modified so that only an administrator of the GitHub account can
+link an App installation to a team (the decision is in
+apps/backend/src/mexerica/github-installation-admin.ts):
+
+- apps/backend/src/routes/github-app.ts
+- apps/backend/src/routes/github-app.test.ts
+
+Inherited files modified so that the text the agent's model reads names the
+product from the brand: the opening of the system prompt, what the server writes
+into a turn, and the built-in skills a runtime installs (the decisions are in
+apps/backend/src/mexerica/model-brand.ts and model-brand-skills.ts):
+
+- apps/backend/src/lib/claude-code-preview/native-skills.ts
+- apps/backend/src/lib/claude-code-preview/session-config-restore.ts
+- apps/backend/src/lib/instructions/prompt.ts
+- apps/backend/src/routes/agent/chat-preview-prepare.ts
+- apps/backend/src/routes/agent/chat-preview-turn.ts
+- apps/backend/src/routes/agent/routes-bot-imports.ts
+- apps/backend/src/routes/agent/routes-bot-imports.test.ts
+
+Inherited files modified while bringing in the upstream release of backend
+0.177.2 (Android chat, profile and voice screens kept with the Mexerica
+pieces, the inline HTML viewer kept off on Android, the CLI keeping its update
+signature check, and the brand in new texts):
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/ConversationScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chats/ChannelScreen.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/components/MarkdownText.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/ProfileSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/voice/VoiceViews.kt
+- apps/android/app/src/main/res/values*/strings_profile.xml
+- apps/cli/Cargo.toml
+- apps/cli/Cargo.lock
+- apps/ios/tests/run.sh
+
+Inherited files modified while bringing in the upstream release of backend
+0.179.0 (a Bot's settings change as stored and as streamed, and a Bot face named
+by its Mexeriquinha on Android, and its device test of resuming a paused
+computer skipped while that stays off):
+
+- apps/backend/src/lib/agent/db/transcript-tool-output.ts
+- apps/backend/src/routes/agent/run-frames.ts
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/SettingsChangeCardView.kt
+- apps/android/app/src/androidTest/java/ai/nuphos/android/BotWakeFixtureDeviceTest.kt
+
+The plain-text release notes at apps/ios/whats-new.txt were modified in the
+import of the work's releases up to v0.163.0. They cannot carry a notice
+because their contents go directly to the App Store.
+
+Modified paths for team projects with GitHub repositories, a branch each,
+instructions and who sees them, which tasks and Bots open in:
+
+- apps/desktop/electron/agent/chat-attempt.ts
+- apps/desktop/electron/agent/chat-shared.ts
+- apps/desktop/src/api/agent-chat-types.ts
+- apps/desktop/src/components/agent/panel/panelHomeView.tsx
+- apps/desktop/src/components/agent/panel/startChat.ts
+- apps/desktop/src/components/sidebar/chat-item.tsx
+- apps/desktop/src/components/sidebar/item-context-menu.tsx
+- apps/desktop/src/components/sidebar/project-actions.tsx
+- apps/desktop/src/components/sidebar/section-actions.tsx
+- apps/desktop/src/components/sidebar/types.tsx
+- apps/desktop/src/lib/taskProjects.test.ts
+- apps/desktop/src/lib/taskProjects.ts
+Modified paths for team projects with GitHub repositories on Android:
+
+- apps/android/app/src/main/java/ai/nuphos/android/data/AgentChatApi.kt
+- apps/android/app/src/main/java/ai/nuphos/android/model/ConversationModels.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/AgentStore.kt
+- apps/android/app/src/main/java/ai/nuphos/android/session/ChatSession.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/agent/AgentPage.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chat/NewTaskSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/chats/ChatsPage.kt
+
+Modified paths for team projects with GitHub repositories on iOS:
+
+- apps/ios/nuphos-ios/Models/AgentConversation.swift
+- apps/ios/nuphos-ios/Services/Chat/AgentChatAPI.swift
+- apps/ios/nuphos-ios/Services/Chat/ChatSession.swift
+- apps/ios/nuphos-ios/Views/Home/AgentPage.swift
+- apps/ios/nuphos-ios/Views/Home/HomeView.swift
+- apps/ios/tests/run.sh
+
+Modified paths for keeping Bots and tasks off vault writes:
+
+- apps/backend/src/lib/identity/cli-token-access.ts
+- apps/backend/src/lib/identity/device-login.test.ts
+
+Modified paths for keeping the private notes keyring out of generic vault commands:
+
+- apps/android/app/src/main/java/ai/nuphos/android/data/VaultApi.kt
+- apps/android/app/src/main/java/ai/nuphos/android/vault/VaultCrypto.kt
+- apps/android/app/src/test/java/ai/nuphos/android/vault/VaultCryptoTest.kt
+- apps/backend/src/lib/vault-computer.ts
+- apps/backend/src/lib/vault.mongo.test.ts
+- apps/backend/src/lib/vault.ts
+- apps/cli/src/vault.rs
+- apps/ios/nuphos-ios/Services/Vault/VaultAPI.swift
+- apps/ios/nuphos-ios/Services/Vault/VaultFormat.swift
+- apps/ios/nuphos-iosTests/VaultFormatTests.swift
+
+Modified paths for typed Vault entries:
+
+- apps/android/app/src/main/java/ai/nuphos/android/data/VaultApi.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/vault/VaultPage.kt
+- apps/backend/src/config.ts
+- apps/backend/src/index-app.ts
+- apps/backend/src/lib/identity/cli-token-access.ts
+- apps/backend/src/lib/identity/device-login.test.ts
+- apps/backend/src/lib/vault.ts
+- apps/backend/src/models/indexes.ts
+- apps/backend/src/routes/route-access.json
+- apps/desktop/electron/main/app-paths.ts
+- apps/desktop/electron/vault/vault.ts
+- apps/desktop/src/views/settings/VaultSection.tsx
+- apps/ios/Shared/Localizable.xcstrings
+- apps/ios/nuphos-ios/Views/Vault/VaultView.swift
+- package.json
+
+Modified paths for locking new Vault keys only for devices confirmed on this device:
+
+- apps/cli/src/main.rs
+- apps/cli/src/vault.rs
+- apps/desktop/electron/vault/vault.ts
+- apps/desktop/src/views/settings/VaultDevices.tsx
+
+Additional inherited files modified to warn when a turn repeats one tool call and
+to tell a silent running tool from a stuck turn:
+
+- apps/backend/src/lib/claude-code-preview/openab-acp-client.ts
+- apps/backend/src/lib/claude-code-preview/openab-acp-permission.ts
+- apps/backend/src/lib/claude-code-preview/openab-acp-session.ts
+- apps/backend/src/lib/claude-code-preview/openab-acp-timers.ts
+- apps/backend/src/lib/claude-code-preview/preview-agent-update.ts
+- apps/backend/src/routes/agent/chat-preview-autonomous-runs.ts
+- apps/backend/src/routes/agent/chat-preview-turn.ts
+- apps/desktop/src/components/agent/panel/agentEventsSse.ts
+- apps/desktop/src/components/agent/panel/panelViews.tsx
+
+Modified paths for locking new Vault keys only for devices confirmed on this phone, and for opening the Vault from the account page:
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/profile/ProfileSheet.kt
+- apps/android/app/src/main/java/ai/nuphos/android/ui/vault/VaultPage.kt
+- apps/ios/Shared/Localizable.xcstrings
+- apps/ios/nuphos-ios/Services/Vault/VaultStore.swift
+- apps/ios/nuphos-ios/Views/Home/ProfileSheet.swift
+- apps/ios/nuphos-ios/Views/Vault/VaultView.swift
+- apps/ios/nuphos-iosTests/VaultStoreTests.swift
+
+Modified paths for approving and removing Vault devices with a device proof:
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/vault/VaultPage.kt
+- apps/ios/nuphos-ios/Services/ConnectorsAPI.swift
+- apps/ios/nuphos-ios/Services/NuphosAPIBase.swift
+- apps/ios/nuphos-ios/Services/Vault/VaultStore.swift
+- apps/ios/nuphos-ios/Views/Vault/VaultView.swift
+
+Additional inherited files modified to take a channel post into a private Bot
+notebook:
+
+- apps/desktop/src/components/channels/ChannelMessages.tsx
+- apps/desktop/src/components/channels/postMenu.test.tsx
+- apps/desktop/src/components/channels/postMenu.ts
+
+Modified paths for approving and removing Vault devices from another enrolled device:
+
+- apps/backend/src/lib/vault.ts
+- apps/backend/src/models/indexes.ts
+- apps/backend/src/routes/vault.ts
+
+Modified paths for Desktop attachment controls and the local outbox:
+
+- apps/backend/src/lib/agent/db/conversations.ts
+- apps/backend/src/lib/agent/db/shared.ts
+- apps/backend/src/lib/agent/db/transcript.ts
+- apps/backend/src/routes/agent/chat-validate.ts
+- apps/backend/src/routes/agent/routes-chat-post.ts
+- apps/backend/src/routes/agent/types.ts
+- apps/desktop/electron/agent/chat.ts
+- apps/desktop/electron/agent/chat-shared.ts
+- apps/desktop/electron/atlas/misc.ts
+- apps/desktop/electron/fileTransfer/types.ts
+- apps/desktop/electron/fileTransfer/upload.ts
+- apps/desktop/electron/fileTransfer/upload-entries.ts
+- apps/desktop/electron/main/channels-agent.ts
+- apps/desktop/electron/preload.ts
+- apps/desktop/electron/preload-parts/api-cloud-ops.ts
+- apps/desktop/src/api/agent-chat-types.ts
+- apps/desktop/src/components/agent/panel/Composer.tsx
+- apps/desktop/src/components/agent/panel/attachments.ts
+- apps/desktop/src/components/agent/panel/ctx.ts
+- apps/desktop/src/components/agent/panel/dispatchTurn.test.ts
+- apps/desktop/src/components/agent/panel/dispatchTurn.ts
+- apps/desktop/src/components/agent/panel/panelViews.tsx
+- apps/desktop/src/components/agent/panel/parts.ts
+- apps/desktop/src/components/agent/panel/toUiMessages.ts
+- apps/desktop/src/components/agent/panel/uploadedFilesCard.tsx
+- apps/desktop/src/components/agent/panel/useComposerActions.ts
+- apps/desktop/src/components/agent/panel/useTurnDispatch.ts
+- apps/desktop/src/i18n/locales/{es,fr,id,ja,ko,pt-BR,th,zh-CN,zh-TW}.json
+
+Modified paths for displaying and retesting connector failures in the chat:
+
+- apps/backend/src/lib/composio.ts
+- apps/backend/src/lib/mcp/proxy.test.ts
+- apps/backend/src/lib/mcp/proxy.ts
+- apps/backend/src/lib/mcp/remote-declaration.ts
+- apps/backend/src/routes/route-access.json
+- apps/backend/src/routes/team-mcp-servers.ts
+- apps/desktop/src/components/agent/panel/ToolPartView.tsx
+- apps/desktop/src/components/agent/panel/connectCardContext.ts
+- apps/desktop/src/components/agent/panel/conversationMessageList.tsx
+- apps/desktop/src/i18n/locales/{es,fr,id,ja,ko,pt-BR,th,zh-CN,zh-TW}.json
+
+Modified paths for proving a Vault device and saying which session a removal ended:
+
+- apps/desktop/electron/main/channels-vault.ts
+- apps/desktop/electron/preload-parts/api-vault.ts
+- apps/desktop/src/api/window-vault.ts
+
+Additional inherited files modified to match Playbooks by error signature:
+
+- apps/backend/src/lib/agent/memory-native/store/indexes.ts
+- apps/backend/src/lib/agent/memory-native/store/search.ts
+- apps/backend/src/lib/agent/memory-native/types.ts
+
+Modified paths for starting the Vault again after losing every device in it:
+
+- apps/backend/src/models/indexes.ts
+- apps/backend/src/routes/auth-social.ts
+- apps/backend/src/routes/vault.ts
+
+Modified paths for starting the Vault again from Desktop and the CLI:
+
+- apps/cli/src/main.rs
+- apps/cli/src/vault.rs
+- apps/desktop/electron/vault/vault.ts
+- apps/desktop/src/views/settings/VaultSection.tsx
+
+Modified paths for starting the Vault again from Android and iOS:
+
+- apps/android/app/src/main/java/ai/nuphos/android/ui/vault/VaultPage.kt
+- apps/ios/Shared/Localizable.xcstrings
+- apps/ios/nuphos-ios/Services/NuphosAPIBase.swift
+- apps/ios/nuphos-ios/Views/Vault/VaultView.swift
+
+Modified inherited paths for the Computer Use guard (observe and control
+modes, apps that are never reached, allowed apps):
+
+- apps/backend/.env.example
+- apps/backend/src/config.ts
+- apps/backend/src/lib/agent/devices/local-runtime/protocol.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/local-cua.ts
+- apps/desktop/electron/main/local-runtime/cua-stream.test.ts
+- apps/desktop/electron/main/local-runtime/cua-stream.ts
+- apps/desktop/electron/main/local-runtime/tunnel-client.ts
+
+Modified inherited paths so Bots only draft automations, and an automation
+pauses itself after five failed runs in a row:
+
+- apps/backend/src/lib/agent/trigger-access.ts
+- apps/backend/src/lib/agent/trigger-db-types.ts
+- apps/backend/src/lib/agent/trigger-dropped-fire.test.ts
+- apps/backend/src/lib/agent/trigger-failed-runs.ts
+- apps/backend/src/lib/agent/trigger-failed-runs.test.ts
+- apps/backend/src/lib/agent/trigger-scheduler.ts
+- apps/backend/src/lib/agent/trigger-service/create.ts
+- apps/backend/src/lib/agent/trigger-service/test-fire.ts
+- apps/backend/src/lib/agent/trigger-service/update.ts
+- apps/backend/src/routes/agent-triggers/shared.ts
+
+Modified inherited path so an interrupted turn tells Berga whether its run
+ended unexpectedly:
+
+- apps/backend/src/routes/agent/chat-preview-finish.ts
+
+Modified inherited paths so a turn without the owner cannot write memory, and
+a Bot never replaces a memory the owner wrote or approved:
+
+- apps/backend/src/lib/agent/db/conversations-runtime.ts
+- apps/backend/src/lib/agent/db/shared.ts
+- apps/backend/src/lib/agent/memory-native/tools-save.ts
+- apps/backend/src/lib/claude-code-preview/preview-tool-context-resolve.ts
+- apps/backend/src/lib/claude-code-preview/preview-tool-context.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/index.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/memory-audience.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/memory-guard.ts
+- apps/backend/src/routes/agent/chat-preview-prepare.ts
+- apps/backend/src/routes/agent/routes-chat-post.ts
+
+Inherited files modified for budgeted, scoped discovery of remote conversational
+MCP tools and their development-only approval card:
+
+- apps/backend/src/lib/claude-code-preview/credentials-mcp.ts
+- apps/backend/src/lib/mcp/declaration-budget.ts
+- apps/backend/src/lib/mcp/proxy.ts
+- apps/backend/src/lib/mcp/proxy.test.ts
+- apps/backend/src/lib/mcp/remote-declaration.ts
+- apps/backend/src/lib/mcp/session-servers.ts
+- apps/backend/src/lib/mcp/session-servers.test.ts
+- apps/backend/src/routes/agent-sessions.ts
+- apps/backend/src/routes/agent/chat-post-run.ts
+- apps/backend/src/routes/agent/chat-preview-access.ts
+- apps/backend/src/routes/agent/chat-preview-run.ts
+- apps/backend/src/routes/agent/routes-chat-post.ts
+- apps/backend/src/routes/agent/types.ts
+- apps/desktop/electron/agent/chat-attempt.ts
+- apps/desktop/electron/main/channels-agent.ts
+- apps/desktop/electron/preload-parts/api-agent.ts
+- apps/desktop/src/api/agent-chat-types.ts
+- apps/desktop/src/components/agent/panel/AuthorizationActions.tsx
+- apps/desktop/src/components/agent/panel/panelViews.tsx
+- apps/desktop/src/lib/query/keys.ts
+- docs/mcp.md
+
+Modified inherited paths for resilient decision cards and replies in chat (MEP-785):
+
+- apps/backend/src/lib/agent/db/closed-input-requests.ts
+- apps/backend/src/lib/agent/decision-expiry.ts
+- apps/backend/src/lib/agent/pending-message-types.ts
+- apps/backend/src/lib/agent/pending-queue.ts
+- apps/backend/src/lib/agent/session-queue.test.ts
+- apps/backend/src/lib/agent/undelivered-send.ts
+- apps/backend/src/lib/claude-code-preview/decision-waiter.ts
+- apps/backend/src/lib/claude-code-preview/openab-permission-bridge.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/decision-specs.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/decision-wait.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/decisions.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/local-cua-approval.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/local-cua-approval.ts
+- apps/backend/src/lib/claude-code-preview/tool-approval-decide.ts
+- apps/backend/src/lib/meetings/meeting-budget.test.ts
+- apps/backend/src/routes/agent/chat-preview-permission.test.ts
+- apps/backend/src/routes/agent/chat-preview-resume.test.ts
+- apps/backend/src/routes/agent/chat-preview-resume.ts
+- apps/backend/src/routes/agent/chat-preview-tool-presentation.test.ts
+- apps/backend/src/routes/agent/chat-preview-turn-handoff.test.ts
+- apps/backend/src/routes/agent/conversation-view.ts
+- apps/backend/src/routes/agent/routes-tool-approvals.ts
+- apps/backend/src/routes/agent/run-cancel.ts
+- apps/backend/src/routes/agent/session-queue-body.ts
+- apps/backend/src/routes/agent/session-queue-turn.ts
+- apps/backend/src/routes/agent/transcript.ts
+- apps/desktop/electron/agent/decisions.ts
+- apps/desktop/src/api/agent-api.ts
+- apps/desktop/src/api/agent-input-request.ts
+- apps/desktop/src/api/agent-types.ts
+- apps/desktop/src/components/agent/panel/ChoiceCard.tsx
+- apps/desktop/src/components/agent/panel/DecisionCardsProvider.tsx
+- apps/desktop/src/components/agent/panel/OpenQuestionCards.tsx
+- apps/desktop/src/components/agent/panel/ToolRunView.tsx
+- apps/desktop/src/components/agent/panel/authorizationDecide.ts
+- apps/desktop/src/components/agent/panel/decisionAnswers.ts
+- apps/desktop/src/components/agent/panel/openConversation.ts
+- apps/desktop/src/components/agent/panel/useConversationCatchUp.ts
+- apps/desktop/src/components/channels/BotChatToolApproval.test.tsx
+- apps/desktop/src/components/channels/BotChatToolApproval.tsx
+- apps/desktop/src/components/channels/botWork.ts
+- apps/desktop/src/components/channels/toolApprovalRows.tsx
+- apps/desktop/src/components/channels/toolApprovals.test.ts
+- apps/desktop/src/components/channels/toolApprovals.ts
+- apps/desktop/src/views/inbox/ToolApprovalCard.tsx
+- apps/desktop/src/views/inbox/inboxItems.ts
+
+Inherited files modified for Chrome profile and macOS keyboard control:
+
+- apps/backend/src/lib/agent/browser-hand-back.ts
+- apps/backend/src/lib/claude-code-preview/openab-permission-bridge.test.ts
+- apps/backend/src/lib/claude-code-preview/preview-tools/device-tool.ts
+- apps/backend/src/routes/agent/chat-preview-tool-update.ts
+- apps/backend/src/routes/agent/routes-conversation-browser.test.ts
+- apps/backend/src/routes/agent/routes-conversation-browser.ts
+- apps/backend/src/routes/agent/routes-tool-approvals.test.ts
+- apps/desktop/electron/agent/decisions.ts
+- apps/desktop/electron/main/local-runtime/browser-hand-back.ts
+- apps/desktop/electron/main/local-runtime/mac-screen-app.ts
+- apps/desktop/electron/main/local-runtime/tunnel-client.test.ts
+- apps/desktop/src/api/device-api.ts
+- apps/desktop/src/components/agent/panel/applyEvent.ts
+- apps/desktop/src/components/agent/panel/useAuthorizationFlows.ts
+- apps/desktop/tsconfig.json
+
+Inherited files modified to record and display compact webhook delivery
+diagnostics on Triggers (MEP-906):
+
+- apps/backend/src/lib/agent/trigger-db-types.ts
+- apps/backend/src/lib/agent/trigger-payload-filter.ts
+- apps/backend/src/lib/agent/trigger-payload-filter.test.ts
+- apps/backend/src/routes/webhooks.ts
+- apps/backend/src/routes/webhooks.test.ts
+- apps/desktop/src/api/agent-trigger-types.ts
+- apps/desktop/src/components/agent/panel/TriggerCardBody.tsx
+- apps/desktop/src/components/agent/panel/TriggerCardBody.test.tsx
+- apps/desktop/src/components/agent/summary/TriggerRow.tsx
+- apps/desktop/src/i18n/locales/*.json
+
+Inherited files modified for transactional memory review fencing:
+
+- apps/backend/src/lib/agent/memory-native/memory-native.test.ts
+- apps/backend/src/lib/agent/memory-native/records-api-mutations.ts
+- apps/backend/src/lib/agent/memory-native/store/records.ts
+- apps/backend/src/lib/agent/memory-slots/native.conformance.test.ts
+- apps/backend/src/lib/agent/memory-slots/native.test.ts
+- apps/backend/src/lib/agent/memory-slots/types-records.ts
+
+Additional inherited files modified for local_browser idle tab cleanup and tracker blocking (MEP-909):
+
+- apps/desktop/electron/main/local-runtime/browser-streams.ts
+- apps/desktop/electron/main/local-runtime/dock-mirror.ts
+- apps/desktop/electron/main/local-runtime/dock-mirror.test.ts
+- apps/desktop/electron/preload-parts/api-device.ts
+- apps/desktop/src/app/workspace/store/dockBrowserTabs.ts
+- apps/desktop/src/app/workspace/store/dockMirror.test.ts
+- apps/desktop/src/app/workspace/watchedDockTabs.ts
+- apps/desktop/src/app/workspace/watchedDockTabs.test.ts
+- apps/desktop/src/views/BrowserView.tsx
+
+Mexerica Skyberga adapts background interaction and action verification
+patterns from Freefall (https://github.com/walidboulanouar/freefall).
+https://github.com/walidboulanouar/freefall/blob/main/LICENSE
+
+MIT License
+
+Copyright (c) 2026 Freefall contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Inherited files modified for OAuth refresh-token revocation handling (MEP-907):
+
+- apps/backend/src/lib/byos/cloudflare-oauth.test.ts
+- apps/backend/src/lib/byos/cloudflare-oauth.ts
+- apps/backend/src/lib/byos/github-http.ts
+- apps/backend/src/lib/byos/linear-http.ts
+- apps/backend/src/lib/byos/linear-oauth.ts
+- apps/backend/src/lib/byos/linear-tokens.test.ts
+- apps/backend/src/lib/byos/linear-tokens.ts
+- apps/backend/src/lib/byos/posthog-tokens.test.ts
+- apps/backend/src/lib/byos/posthog-tokens.ts
+- apps/backend/src/lib/personal-credentials/github.ts
+- apps/backend/src/routes/agent-sessions/plaud.test.ts
+- apps/backend/src/routes/agent-sessions/plaud.ts
+
+Mexerica's macOS and Windows bundles use Cua Driver (cua-driver-rs v0.76.7).
+The release's LICENSE and complete THIRD_PARTY_NOTICES.md ship beside the
+binary as cua-driver-LICENSE and cua-driver-THIRD_PARTY_NOTICES.md. See those
+notices for third-party licenses and corresponding source links.
+
+Selected provider icons in Mexerica Desktop come from
+@lobehub/icons-static-svg 1.107.0 (MIT License), Copyright (c) 2023 LobeHub.
+The full license ships with the Desktop assets in third-party/lobe-icons-MIT.txt
+and is kept in apps/desktop/public/third-party/lobe-icons-MIT.txt. Provider
+trademarks remain the property of their respective owners.
+
+Mexerica iOS and Android also ship selected provider icons from
+@lobehub/icons-static-svg 1.107.0 (MIT License), Copyright (c) 2023 LobeHub.
+The full license ships with the iOS app as lobe-icons-MIT.txt and with the
+Android app as connect-ai-logos/lobe-icons-MIT.txt.
+
+The macOS builds of Mexerica Desktop and of the Mexerica CLI bundle rtc-host
+(apps/desktop/local-runtime/rtc-host), built with Pion WebRTC (pion/webrtc and
+the other pion/* modules, MIT License, Copyright (c) The Pion community) and
+modules under the MIT or BSD licenses (google/uuid, wlynxg/anet, golang.org/x,
+and the Go standard library). Their license texts ship beside the binary as
+rtc-host-LICENSES.txt.
+
+The notice below is kept as received, as section 4 of the Apache License,
+Version 2.0 requires.
+
+--------------------------------------------------------------------------------
+
+Nuphos
+Copyright 2026 Zeabur Inc.
+
+This product includes software developed at Zeabur Inc.
+
+"Nuphos" and the Nuphos logo are trademarks of Zeabur Inc. The Apache License,
+Version 2.0 does not grant permission to use them beyond describing the origin
+of this work; TRADEMARK.md spells out what that does and does not cover.
+
+apps/runtime/openab is vendored from openabdev/openab (via the zeabur/openab
+fork) and remains under the MIT License, Copyright (c) 2026 openabdev. See
+apps/runtime/openab/LICENSE.
+
+The macOS and Windows builds of Nuphos Desktop and the macOS builds of the
+Nuphos CLI bundle Cua Driver from trycua/cua, under the MIT License, Copyright
+(c) 2025 Cua AI, Inc. Its LICENSE and THIRD_PARTY_NOTICES.md ship beside the
+binary as cua-driver-LICENSE and cua-driver-THIRD_PARTY_NOTICES.md.

@@ -1,0 +1,19 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+import { mock } from 'bun:test'
+
+import * as actual from '@/mexerica/scheduled-gate'
+
+import { buildDouble, makeInstaller } from '../double-registry'
+
+/**
+ * The real exports, snapshotted before the registration below. A suite that
+ * wants to record *and* delegate must call through this — reading them back off
+ * the module would land on the stand-in and recurse.
+ */
+export const real = { ...actual }
+
+const double = buildDouble('@/mexerica/scheduled-gate', actual)
+
+await mock.module('@/mexerica/scheduled-gate', () => double)
+
+export const useScheduledGate = makeInstaller<typeof actual>('@/mexerica/scheduled-gate')

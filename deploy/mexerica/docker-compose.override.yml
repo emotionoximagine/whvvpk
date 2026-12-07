@@ -1,0 +1,537 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+# Ajustes da Mexerica sobre a receita `deploy/compose` do upstream, para o
+# servidor de producao (Podman sem root, endereco publico por tunel da
+# Cloudflare). Copie para `deploy/compose/docker-compose.override.yml`: o
+# `docker compose` le esse arquivo sozinho, junto com o `docker-compose.yml`.
+# Passo a passo completo em `deploy/mexerica/README.md`; a troca de um servidor
+# que ja roda a versao anterior esta em `deploy/mexerica/producao.md`.
+# Arquivos de transferencia e skills: no RustFS da pilha enquanto
+# ARQUIVOS_S3_ENDPOINT estiver vazio; num S3 de fora (o Cloudflare R2) quando
+# preenchido, com os nomes de bucket de ARQUIVOS_S3_BALDE_TRANSF / _BALDE_SKILLS
+# (padrao mexerica-file-transfers / mexerica-skills quando houver endereco de fora;
+# os registros de transferencia guardam o nome). O diario fica sempre no RustFS. A chave do R2 so
+# vai ao endereco de fora e a do RustFS so ao RustFS, e o endereco de fora tem
+# de estar em deploy/compose/arquivos-origens-aprovadas: o servico
+# guarda-arquivos recusa qualquer mistura ou origem fora da lista antes de o
+# backend subir. Troca e volta em
+# deploy/mexerica/arquivos-r2.md.
+# Nomes de bucket (MEP-395 Lote 3): o padrao CONTINUA nuphos-file-transfers /
+# nuphos-skills — os mesmos que o rustfs-init cria e que um servidor existente
+# ja usa. mexerica-* so vale como escolha explicita: defina
+# ARQUIVOS_TRANSFERENCIAS_BUCKET / ARQUIVOS_S3_BALDE_TRANSF e
+# ARQUIVOS_SKILLS_BUCKET / ARQUIVOS_S3_BALDE_SKILLS no .env DEPOIS de
+# copiar os objetos (arquivos-r2.md, "Trocar o nome dos buckets").
+# Transferencia gravada guarda o nome do bucket no banco, entao nome novo
+# sem copia perde o arquivo.
+x-arquivos: &arquivos
+  MEXERICA_FILE_TRANSFER_S3_ENDPOINT: ${ARQUIVOS_S3_ENDPOINT:-http://rustfs:9000}
+  MEXERICA_FILE_TRANSFER_S3_PUBLIC_ENDPOINT: ${ARQUIVOS_S3_ENDPOINT:-${RUSTFS_PUBLIC_URL:-}}
+  MEXERICA_FILE_TRANSFER_S3_ACCESS_KEY_ID: ${ARQUIVOS_S3_CHAVE_ID:-${S3_ACCESS_KEY}}
+  MEXERICA_FILE_TRANSFER_S3_SECRET_ACCESS_KEY: ${ARQUIVOS_S3_CHAVE_SECRETA:-${S3_SECRET_KEY}}
+  MEXERICA_SKILLS_S3_ENDPOINT: ${ARQUIVOS_S3_ENDPOINT:-http://rustfs:9000}
+  MEXERICA_SKILLS_S3_ACCESS_KEY_ID: ${ARQUIVOS_S3_CHAVE_ID:-${S3_ACCESS_KEY}}
+  MEXERICA_SKILLS_S3_SECRET_ACCESS_KEY: ${ARQUIVOS_S3_CHAVE_SECRETA:-${S3_SECRET_KEY}}
+  MEXERICA_FILE_TRANSFER_S3_BUCKET: ${ARQUIVOS_TRANSFERENCIAS_BUCKET:-${ARQUIVOS_S3_BALDE_TRANSF:-nuphos-file-transfers}}
+  NUPHOS_FILE_TRANSFER_S3_BUCKET: ${ARQUIVOS_TRANSFERENCIAS_BUCKET:-${ARQUIVOS_S3_BALDE_TRANSF:-nuphos-file-transfers}}
+  MEXERICA_SKILLS_BUCKET: ${ARQUIVOS_SKILLS_BUCKET:-${ARQUIVOS_S3_BALDE_SKILLS:-nuphos-skills}}
+  ATLAS_SKILLS_BUCKET: ${ARQUIVOS_SKILLS_BUCKET:-${ARQUIVOS_S3_BALDE_SKILLS:-nuphos-skills}}
+  NUPHOS_FILE_TRANSFER_S3_ENDPOINT: ${ARQUIVOS_S3_ENDPOINT:-http://rustfs:9000}
+  NUPHOS_FILE_TRANSFER_S3_PUBLIC_ENDPOINT: ${ARQUIVOS_S3_ENDPOINT:-${RUSTFS_PUBLIC_URL:-}}
+  NUPHOS_FILE_TRANSFER_S3_ACCESS_KEY_ID: ${ARQUIVOS_S3_CHAVE_ID:-${S3_ACCESS_KEY}}
+  NUPHOS_FILE_TRANSFER_S3_SECRET_ACCESS_KEY: ${ARQUIVOS_S3_CHAVE_SECRETA:-${S3_SECRET_KEY}}
+  ATLAS_SKILLS_S3_ENDPOINT: ${ARQUIVOS_S3_ENDPOINT:-http://rustfs:9000}
+  ATLAS_SKILLS_S3_ACCESS_KEY_ID: ${ARQUIVOS_S3_CHAVE_ID:-${S3_ACCESS_KEY}}
+  ATLAS_SKILLS_S3_SECRET_ACCESS_KEY: ${ARQUIVOS_S3_CHAVE_SECRETA:-${S3_SECRET_KEY}}
+services:
+  mongo:
+    # O Podman quebra em espacos os argumentos do teste de saude em forma de
+    # lista, e o script do mongosh chegava cortado. Em forma de shell o script
+    # vai inteiro. O conteudo do teste e o mesmo da receita.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --eval "try { quit(rs.status().members.some((m) => m.stateStr === 'PRIMARY') ? 0 : 1) } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }); quit(1) }"
+    # Depois de um boot, quem religa os conteineres e o podman-restart.service
+    # do usuario, e ele so religa os de politica "always".
+    restart: always
+  rustfs:
+    restart: always
+  backend:
+    restart: always
+    # Area de gestao (MEP-557): a entrada privada escuta so no nome backend-gestao,
+    # da rede `gestao`, que so o cloudflared compartilha. O runtime, onde rodam os
+    # agentes, nao entra nela. Prova antes de ligar: producao.md, "Area de gestao".
+    networks:
+      data: {}
+      default: {}
+      gestao:
+        aliases: [backend-gestao]
+    depends_on:
+      redis-sentinel:
+        condition: service_healthy
+      guarda-arquivos:
+        condition: service_completed_successfully
+    # Perfil de producao. Os valores vem do .env (veja env.exemplo):
+    # - NODE_ENV=production desliga o codigo de login no log, a chave de runtime
+    #   derivada do segredo de sessao e os atalhos de pilha local.
+    # - O endereco publico vale para login, convites e retorno de runtimes fora
+    #   do servidor. E obrigatorio: sem ele o compose para com erro antes de
+    #   mexer nos conteineres, em vez de subir com o endereco errado.
+    # - Redis (Valkey) pelo Sentinel, que e o unico jeito que o backend conhece:
+    #   liga gatilhos agendados, filas em segundo plano e o fechamento do diario.
+    # - E-mail do codigo de login pelo Resend e conectores pelo Composio.
+    #   Vazios = desligados; sem o Resend, o codigo sai pelo mexerica-admin
+    #   (o nome antigo nuphos-admin tambem funciona).
+    # - Token opcional so de leitura das releases no GitHub (util para evitar
+    #   limites de taxa da API ou apontar para um fork privado). Vazio = leitura
+    #   anonima em repositorio publico. (Nomes MEXERICA_* com o gemeo NUPHOS_* ao lado: MEP-395 Lotes 2-3.)
+    environment:
+      NODE_ENV: production
+      MEXERICA_LOCAL_STACK: 'false'
+      MEXERICA_GROK_BRIDGE_ENABLED: ${MEXERICA_GROK_BRIDGE_ENABLED:-true}
+      MEXERICA_GROK_BRIDGE_ALLOWLIST: ${MEXERICA_GROK_BRIDGE_ALLOWLIST:-}
+      MEXERICA_GROK_BRIDGE_DISABLED_TEAMS: ${MEXERICA_GROK_BRIDGE_DISABLED_TEAMS:-}
+      MEXERICA_BOT_BRIDGE_DOTS: ${MEXERICA_BOT_BRIDGE_DOTS:-true}
+      MEXERICA_BOT_BRIDGE_PRIVATE_ADDRESS: ${MEXERICA_BOT_BRIDGE_PRIVATE_ADDRESS:-true}
+      MEXERICA_WEBRTC_INVITEES: ${MEXERICA_WEBRTC_INVITEES:-true}
+      NUPHOS_LOCAL_STACK: 'false'
+      MEXERICA_DEV_EMAIL_OTP_LOG: 'false'
+      NUPHOS_DEV_EMAIL_OTP_LOG: 'false'
+      MEXERICA_PUBLIC_BACKEND_URL: ${MEXERICA_PUBLIC_BACKEND_URL:?defina MEXERICA_PUBLIC_BACKEND_URL no .env com o endereco publico do backend (veja deploy/mexerica/env.exemplo)}
+      NUPHOS_PUBLIC_BACKEND_URL: ${NUPHOS_PUBLIC_BACKEND_URL:-${MEXERICA_PUBLIC_BACKEND_URL}}
+      MEXERICA_AUTH_BASE_URL: ${MEXERICA_PUBLIC_BACKEND_URL:-${NUPHOS_PUBLIC_BACKEND_URL}}
+      NUPHOS_AUTH_BASE_URL: ${NUPHOS_PUBLIC_BACKEND_URL:-${MEXERICA_PUBLIC_BACKEND_URL}}
+      ATLAS_REDIS_ENABLED: 'true'
+      ATLAS_REDIS_SENTINELS: redis-sentinel:26379
+      ATLAS_REDIS_MASTER: mexerica
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env (veja deploy/mexerica/env.exemplo)}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MEXERICA_EMAIL_FROM: ${MEXERICA_EMAIL_FROM:-${NUPHOS_EMAIL_FROM:-}}
+      NUPHOS_EMAIL_FROM: ${NUPHOS_EMAIL_FROM:-${MEXERICA_EMAIL_FROM:-}}
+      MEXERICA_AUTHENTICATOR_ICON_URL: ${MEXERICA_AUTHENTICATOR_ICON_URL-https://mexerica.app/assets/apple-touch-icon-180.png}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      APPLE_OAUTH_CLIENT_ID: ${APPLE_OAUTH_CLIENT_ID:-}
+      APPLE_OAUTH_TEAM_ID: ${APPLE_OAUTH_TEAM_ID:-}
+      APPLE_OAUTH_KEY_ID: ${APPLE_OAUTH_KEY_ID:-}
+      APPLE_OAUTH_PRIVATE_KEY: ${APPLE_OAUTH_PRIVATE_KEY:-}
+      MEXERICA_COMPOSIO_API_KEY: ${MEXERICA_COMPOSIO_API_KEY:-${NUPHOS_COMPOSIO_API_KEY:-}}
+      NUPHOS_COMPOSIO_API_KEY: ${NUPHOS_COMPOSIO_API_KEY:-${MEXERICA_COMPOSIO_API_KEY:-}}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+      GITHUB_APP_PRIVATE_KEY_BASE64: ${GITHUB_APP_PRIVATE_KEY_BASE64:-}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+      GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
+      GITHUB_APP_SETUP_REDIRECT: ${GITHUB_APP_SETUP_REDIRECT:-mexerica://github-callback}
+      GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET:-}
+      GITHUB_TOKEN_ENCRYPTION_KEY: ${GITHUB_TOKEN_ENCRYPTION_KEY:-}
+      MEXERICA_RELEASES_TOKEN: ${MEXERICA_RELEASES_TOKEN:-}
+      MEXERICA_USAGE_PRICES: ${MEXERICA_USAGE_PRICES:-}
+      MEXERICA_QUEUE_FIRST: ${MEXERICA_QUEUE_FIRST:-true}
+      MEXERICA_QUEUE_REORDER: ${MEXERICA_QUEUE_REORDER:-true}
+      MEXERICA_TURN_PAUSE: ${MEXERICA_TURN_PAUSE:-true}
+      MEXERICA_VOICE: ${MEXERICA_VOICE:-false}
+      MEXERICA_VOICE_TTS: ${MEXERICA_VOICE_TTS:-false}
+      MEXERICA_VOICE_READ_ALOUD_PROVIDERS: ${MEXERICA_VOICE_READ_ALOUD_PROVIDERS:-google,xai,elevenlabs}
+      MEXERICA_VOICE_TRANSCRIPTION_PROVIDERS: ${MEXERICA_VOICE_TRANSCRIPTION_PROVIDERS:-mamute,deepgram}
+      MEXERICA_VOICE_DICTATION_PROVIDERS: ${MEXERICA_VOICE_DICTATION_PROVIDERS:-openai,google,xai,deepgram,elevenlabs,meta}
+      MEXERICA_VOICE_META_DICTATION_AUTHORIZED: ${MEXERICA_VOICE_META_DICTATION_AUTHORIZED:-false}
+      MEXERICA_VOICE_STT: ${MEXERICA_VOICE_STT:-false}
+      MEXERICA_VOICE_REALTIME: ${MEXERICA_VOICE_REALTIME:-false}
+      MEXERICA_VOICE_REALTIME_PROVIDERS: ${MEXERICA_VOICE_REALTIME_PROVIDERS:-openai}
+      MEXERICA_VOICE_GEMINI_BOT: ${MEXERICA_VOICE_GEMINI_BOT:-false}
+      MEXERICA_VOICE_SETTINGS_V2: ${MEXERICA_VOICE_SETTINGS_V2:-true}
+      MEXERICA_VOICE_BOT_VOICE: ${MEXERICA_VOICE_BOT_VOICE:-true}
+      MEXERICA_VOICE_AUDIO_TOOLS: ${MEXERICA_VOICE_AUDIO_TOOLS:-true}
+      MEXERICA_VOICE_AUDIO_TOOLS_DAILY_LIMIT: ${MEXERICA_VOICE_AUDIO_TOOLS_DAILY_LIMIT:-20}
+      MEXERICA_VOICE_BERGA: ${MEXERICA_VOICE_BERGA:-true}
+      MEXERICA_VOICE_COST: ${MEXERICA_VOICE_COST:-true}
+      MEXERICA_COMPOSIO_CATALOG: ${MEXERICA_COMPOSIO_CATALOG:-false}
+      MEXERICA_COMPOSIO_CATALOG_FIGMA: ${MEXERICA_COMPOSIO_CATALOG_FIGMA:-false}
+      MEXERICA_COMPOSIO_CATALOG_GMAIL: ${MEXERICA_COMPOSIO_CATALOG_GMAIL:-false}
+      MEXERICA_COMPOSIO_CATALOG_GOOGLECALENDAR: ${MEXERICA_COMPOSIO_CATALOG_GOOGLECALENDAR:-false}
+      MEXERICA_COMPOSIO_CATALOG_GOOGLEDRIVE: ${MEXERICA_COMPOSIO_CATALOG_GOOGLEDRIVE:-false}
+      MEXERICA_COMPOSIO_CATALOG_TRELLO: ${MEXERICA_COMPOSIO_CATALOG_TRELLO:-false}
+      MEXERICA_COMPOSIO_CATALOG_INDEX: ${MEXERICA_COMPOSIO_CATALOG_INDEX:-true}
+      MEXERICA_COMPOSIO_CATALOG_LOGOS: ${MEXERICA_COMPOSIO_CATALOG_LOGOS:-true}
+      MEXERICA_COMPOSIO_CUSTOM_TOOLKITS: ${MEXERICA_COMPOSIO_CUSTOM_TOOLKITS:-true}
+      MEXERICA_OFFICIAL_MCP: ${MEXERICA_OFFICIAL_MCP:-true}
+      MEXERICA_RANKAGENTS: ${MEXERICA_RANKAGENTS:-true}
+      MEXERICA_BLING: ${MEXERICA_BLING:-true}
+      MEXERICA_TITANOS_STUDIO_READ: ${MEXERICA_TITANOS_STUDIO_READ:-false}
+      MEXERICA_TITANOS_PRIVATE_MEDIA: ${MEXERICA_TITANOS_PRIVATE_MEDIA:-false}
+      MEXERICA_TITANOS_INTEGRATION_PROOF: ${MEXERICA_TITANOS_INTEGRATION_PROOF:-}
+      MEXERICA_OFFICIAL_MCP_PROVIDERS: ${MEXERICA_OFFICIAL_MCP_PROVIDERS:-}
+      MEXERICA_OFFICIAL_MCP_ENCRYPTION_KEY: ${MEXERICA_OFFICIAL_MCP_ENCRYPTION_KEY:-}
+      MEXERICA_OFFICIAL_MCP_ENCRYPTION_KEY_PREVIOUS: ${MEXERICA_OFFICIAL_MCP_ENCRYPTION_KEY_PREVIOUS:-}
+      MEXERICA_OFFICIAL_MCP_ENCRYPTION_KEY_ID: ${MEXERICA_OFFICIAL_MCP_ENCRYPTION_KEY_ID:-}
+      MEXERICA_GOOGLE_CALENDAR: ${MEXERICA_GOOGLE_CALENDAR:-true}
+      MEXERICA_CALENDAR_FEEDS: ${MEXERICA_CALENDAR_FEEDS:-true}
+      GOOGLE_CALENDAR_OAUTH_CLIENT_ID: ${GOOGLE_CALENDAR_OAUTH_CLIENT_ID:-}
+      GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET: ${GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET:-}
+      MEXERICA_GOOGLE_CALENDAR_AGENT: ${MEXERICA_GOOGLE_CALENDAR_AGENT:-false}
+      GOOGLE_CALENDAR_AGENT_OAUTH_CLIENT_ID: ${GOOGLE_CALENDAR_AGENT_OAUTH_CLIENT_ID:-}
+      GOOGLE_CALENDAR_AGENT_OAUTH_CLIENT_SECRET: ${GOOGLE_CALENDAR_AGENT_OAUTH_CLIENT_SECRET:-}
+      MEXERICA_GOOGLE_CALENDAR_ENCRYPTION_KEY: ${MEXERICA_GOOGLE_CALENDAR_ENCRYPTION_KEY:-}
+      MEXERICA_GOOGLE_CALENDAR_ENCRYPTION_KEY_PREVIOUS: ${MEXERICA_GOOGLE_CALENDAR_ENCRYPTION_KEY_PREVIOUS:-}
+      MEXERICA_GOOGLE_CALENDAR_ENCRYPTION_KEY_ID: ${MEXERICA_GOOGLE_CALENDAR_ENCRYPTION_KEY_ID:-}
+      MEXERICA_LINEAR: ${MEXERICA_LINEAR:-}
+      MEXERICA_BOT_PACKS: ${MEXERICA_BOT_PACKS:-}
+      MEXERICA_CONNECTION_NAMES: ${MEXERICA_CONNECTION_NAMES:-true}
+      MEXERICA_COMPOSIO_PROJECT_CONNECTORS: ${MEXERICA_COMPOSIO_PROJECT_CONNECTORS:-false}
+      MEXERICA_MCP_CONTEXT7_QUERY: ${MEXERICA_MCP_CONTEXT7_QUERY:-false}
+      MEXERICA_MCP_FIRECRAWL_QUERY: ${MEXERICA_MCP_FIRECRAWL_QUERY:-false}
+      MEXERICA_COMPOSIO_BRAVE_QUERY: ${MEXERICA_COMPOSIO_BRAVE_QUERY:-false}
+      MEXERICA_CHAT_CONNECT: ${MEXERICA_CHAT_CONNECT:-true}
+      MEXERICA_GOOGLE_DIRECT_OAUTH: ${MEXERICA_GOOGLE_DIRECT_OAUTH:-false}
+      MEXERICA_AI_GATEWAY: ${MEXERICA_AI_GATEWAY:-false}
+      MEXERICA_OPENAI_ASYNC: ${MEXERICA_OPENAI_ASYNC:-true}
+      MEXERICA_OPENAI_ASYNC_WEBHOOK_SECRET: ${MEXERICA_OPENAI_ASYNC_WEBHOOK_SECRET:-}
+      MEXERICA_AI_GATEWAY_URL: ${MEXERICA_AI_GATEWAY_URL:-}
+      MEXERICA_AI_GATEWAY_TOKEN: ${MEXERICA_AI_GATEWAY_TOKEN:-}
+      MEXERICA_AI_GATEWAY_ROUTES: ${MEXERICA_AI_GATEWAY_ROUTES:-}
+      MEXERICA_AI_GATEWAY_ESTIMATE_USD_PER_MTOK: ${MEXERICA_AI_GATEWAY_ESTIMATE_USD_PER_MTOK:-}
+      MEXERICA_AI_GATEWAY_ALLOWED_USERS: ${MEXERICA_AI_GATEWAY_ALLOWED_USERS:-}
+      MEXERICA_AI_GATEWAY_DAILY_REQUESTS: ${MEXERICA_AI_GATEWAY_DAILY_REQUESTS:-200}
+      MEXERICA_AI_GATEWAY_DAILY_TOKENS: ${MEXERICA_AI_GATEWAY_DAILY_TOKENS:-1000000}
+      MEXERICA_AI_GATEWAY_DAILY_USD: ${MEXERICA_AI_GATEWAY_DAILY_USD:-20}
+      MEXERICA_AI_GATEWAY_MAX_OUTPUT_TOKENS: ${MEXERICA_AI_GATEWAY_MAX_OUTPUT_TOKENS:-16384}
+      MEXERICA_AI_GATEWAY_L2_PRUNE: ${MEXERICA_AI_GATEWAY_L2_PRUNE:-false}
+      MEXERICA_AI_GATEWAY_STABLE_PREFIX: ${MEXERICA_AI_GATEWAY_STABLE_PREFIX:-false}
+      MEXERICA_AI_GATEWAY_HOSTED_TOOLS: ${MEXERICA_AI_GATEWAY_HOSTED_TOOLS:-false}
+      MEXERICA_AI_GATEWAY_HOSTED_TOOL_WORST_CASE_USD: ${MEXERICA_AI_GATEWAY_HOSTED_TOOL_WORST_CASE_USD:-}
+      MEXERICA_AI_GATEWAY_HOSTED_TOOL_WORST_CASE_TOKENS: ${MEXERICA_AI_GATEWAY_HOSTED_TOOL_WORST_CASE_TOKENS:-}
+      MEXERICA_GMAIL_ACCOUNTS: ${MEXERICA_GMAIL_ACCOUNTS:-false}
+      MEXERICA_GMAIL_GENERIC: ${MEXERICA_GMAIL_GENERIC:-false}
+      MEXERICA_GMAIL_REVIEW: ${MEXERICA_GMAIL_REVIEW:-false}
+      MEXERICA_MAIL: ${MEXERICA_MAIL:-true}
+      MEXERICA_PLUGIN_CATALOG: ${MEXERICA_PLUGIN_CATALOG:-true}
+      MEXERICA_PLUGIN_PLATFORM: ${MEXERICA_PLUGIN_PLATFORM:-false}
+      MEXERICA_REACTIONS: ${MEXERICA_REACTIONS:-true}
+      MEXERICA_SEARCH_IN_FILES: ${MEXERICA_SEARCH_IN_FILES:-true}
+      MEXERICA_X_BOT: ${MEXERICA_X_BOT:-true}
+      MEXERICA_X_BOT_LIKE: ${MEXERICA_X_BOT_LIKE:-false}
+      MEXERICA_X_BOT_TOKEN_KEY: ${MEXERICA_X_BOT_TOKEN_KEY:-}
+      MEXERICA_X_BOT_TOKEN_KEY_PREVIOUS: ${MEXERICA_X_BOT_TOKEN_KEY_PREVIOUS:-}
+      MEXERICA_X_BOT_REDIRECT_URI: ${MEXERICA_X_BOT_REDIRECT_URI:-}
+      MEXERICA_X_BOT_USER_ID: ${MEXERICA_X_BOT_USER_ID:-}
+      ATLAS_ADMIN_COOKIE_NAMES: ${ATLAS_ADMIN_COOKIE_NAMES:-}
+      X_OAUTH2_CLIENT_ID: ${X_OAUTH2_CLIENT_ID:-}
+      X_OAUTH2_CLIENT_SECRET: ${X_OAUTH2_CLIENT_SECRET:-}
+      MEXERICA_DECISION_FILES: ${MEXERICA_DECISION_FILES:-false}
+      NUPHOS_MIGRATE_RESOURCE_LINKS: ${NUPHOS_MIGRATE_RESOURCE_LINKS:-${MEXERICA_MIGRATE_RESOURCE_LINKS:-false}}
+      MEXERICA_WHATSAPP: ${MEXERICA_WHATSAPP:-false}
+      MEXERICA_WHATSAPP_RUN_TURNS: ${MEXERICA_WHATSAPP_RUN_TURNS:-false}
+      MEXERICA_WHATSAPP_HOST: ${MEXERICA_WHATSAPP_HOST:-false}
+      MEXERICA_WHATSAPP_SESSION_KEY: ${MEXERICA_WHATSAPP_SESSION_KEY:-}
+      MEXERICA_WHATSAPP_SESSION_KEY_PREVIOUS: ${MEXERICA_WHATSAPP_SESSION_KEY_PREVIOUS:-}
+      MEXERICA_DEVICE_APPS: ${MEXERICA_DEVICE_APPS:-true}
+      MEXERICA_AGENT_CORE_PROMPT: ${MEXERICA_AGENT_CORE_PROMPT:-true}
+      MEXERICA_OUTSIDE_CONTENT_NOTES: ${MEXERICA_OUTSIDE_CONTENT_NOTES:-true}
+      MEXERICA_TRIGGER_EVENT_VALUES: ${MEXERICA_TRIGGER_EVENT_VALUES:-true}
+      MEXERICA_FOLLOW_UP_END_NOTE: ${MEXERICA_FOLLOW_UP_END_NOTE:-true}
+      MEXERICA_LEAN_TOOLS_CODEX: ${MEXERICA_LEAN_TOOLS_CODEX:-true}
+      MEXERICA_ENGINE_ENABLED: ${MEXERICA_ENGINE_ENABLED:-false}
+      MEXERICA_BOT_RESOURCE_MONITOR: ${MEXERICA_BOT_RESOURCE_MONITOR:-true}
+      MEXERICA_ENGINE_IMPOSSIBL: ${MEXERICA_ENGINE_IMPOSSIBL:-true}
+      MEXERICA_ENGINE_CONCENTRATE: ${MEXERICA_ENGINE_CONCENTRATE:-true}
+      MEXERICA_SKILL_PACKS: ${MEXERICA_SKILL_PACKS:-true}
+      MEXERICA_SKILL_LINKS: ${MEXERICA_SKILL_LINKS:-true}
+      MEXERICA_SKILLS_DISCOVER: ${MEXERICA_SKILLS_DISCOVER:-true}
+      MEXERICA_SKILL_APPROVAL: ${MEXERICA_SKILL_APPROVAL:-true}
+      MEXERICA_MAP_TILE_URL: ${MEXERICA_MAP_TILE_URL:-}
+      MEXERICA_SUPPORT_TICKETS: ${MEXERICA_SUPPORT_TICKETS:-true}
+      MEXERICA_SUPPORT_LINEAR_API_KEY: ${MEXERICA_SUPPORT_LINEAR_API_KEY:-}
+      MEXERICA_SUPPORT_LINEAR_TEAM_ID: ${MEXERICA_SUPPORT_LINEAR_TEAM_ID:-}
+      MEXERICA_CHAT_SETTINGS: ${MEXERICA_CHAT_SETTINGS:-true}
+      MEXERICA_BOT_STORAGE: ${MEXERICA_BOT_STORAGE:-false}
+      MEXERICA_BOT_STORAGE_DIR: /data/bot-storage
+      MEXERICA_BOT_STORAGE_SHARED: ${MEXERICA_BOT_STORAGE_SHARED:-false}
+      MEXERICA_BOT_STORAGE_S3: ${MEXERICA_BOT_STORAGE_S3:-false}
+      MEXERICA_BOT_STORAGE_ENCRYPTION_KEY: ${MEXERICA_BOT_STORAGE_ENCRYPTION_KEY:-}
+      MEXERICA_BOT_STORAGE_ENCRYPTION_KEY_ID: ${MEXERICA_BOT_STORAGE_ENCRYPTION_KEY_ID:-}
+      MEXERICA_BOT_STORAGE_S3_ENDPOINTS: ${MEXERICA_BOT_STORAGE_S3_ENDPOINTS:-}
+      MEXERICA_BOT_STORAGE_MANAGED: ${MEXERICA_BOT_STORAGE_MANAGED:-false}
+      MEXERICA_BOT_STORAGE_DEVICE: ${MEXERICA_BOT_STORAGE_DEVICE:-false}
+      MEXERICA_DRIVE_MANAGED: ${MEXERICA_DRIVE_MANAGED:-false}
+      MEXERICA_DRIVE_SERVER_DISK: ${MEXERICA_DRIVE_SERVER_DISK:-false}
+      MEXERICA_BOT_DELETION: ${MEXERICA_BOT_DELETION:-true}
+      MEXERICA_BOT_STORAGE_FREE_MB: ${MEXERICA_BOT_STORAGE_FREE_MB:-}
+      MEXERICA_COMPOSIO_GENERIC_KEYS: ${MEXERICA_COMPOSIO_GENERIC_KEYS:-false}
+      MEXERICA_CLI_INSTALL_URL: ${MEXERICA_CLI_INSTALL_URL:-}
+      MEXERICA_BOX_TEAM_ACCOUNT_ONLY: ${MEXERICA_BOX_TEAM_ACCOUNT_ONLY:-false}
+      LINODE_BYOK_ENCRYPTION_KEY: ${LINODE_BYOK_ENCRYPTION_KEY:-}
+      MEXERICA_COMPOSIO_TEAM: ${MEXERICA_COMPOSIO_TEAM:-false}
+      MEXERICA_ORIGIN_ERASURE: ${MEXERICA_ORIGIN_ERASURE:-true}
+      MEXERICA_ORIGIN_ERASURE_APPLY: ${MEXERICA_ORIGIN_ERASURE_APPLY:-true}
+      AGENT_MONGO_TRACE_RETENTION_DAYS: ${AGENT_MONGO_TRACE_RETENTION_DAYS:-30}
+      MEXERICA_GESTAO_ENABLED: ${MEXERICA_GESTAO_ENABLED:-false}
+      MEXERICA_GESTAO_ORIGIN: ${MEXERICA_GESTAO_ORIGIN:-}
+      MEXERICA_GESTAO_CHANNEL_SECRET: ${MEXERICA_GESTAO_CHANNEL_SECRET:-}
+      MEXERICA_GESTAO_CHANNEL_SECRET_PREVIOUS: ${MEXERICA_GESTAO_CHANNEL_SECRET_PREVIOUS:-}
+      MEXERICA_GESTAO_AUDIT_TERM_KEY: ${MEXERICA_GESTAO_AUDIT_TERM_KEY:-}
+      MEXERICA_GESTAO_PORT: ${MEXERICA_GESTAO_PORT:-3010}
+      MEXERICA_GESTAO_LISTEN_HOST: ${MEXERICA_GESTAO_LISTEN_HOST:-backend-gestao}
+      MEXERICA_PUBLIC_BOTS: ${MEXERICA_PUBLIC_BOTS:-true}
+      MEXERICA_PUBLIC_BOTS_MCP_URL: ${MEXERICA_PUBLIC_BOTS_MCP_URL:-}
+      MEXERICA_PUBLIC_BOTS_DAILY_TURNS: ${MEXERICA_PUBLIC_BOTS_DAILY_TURNS:-20}
+      MEXERICA_PROJECT_NOTES: ${MEXERICA_PROJECT_NOTES:-true}
+      MEXERICA_PROJECTS_AREA: ${MEXERICA_PROJECTS_AREA:-true}
+      MEXERICA_PROJECT_MANAGEMENT: ${MEXERICA_PROJECT_MANAGEMENT:-true}
+      MEXERICA_SHARED_TASKS_READ: ${MEXERICA_SHARED_TASKS_READ:-false}
+      MEXERICA_SHARED_TASKS_WRITE: ${MEXERICA_SHARED_TASKS_WRITE:-false}
+      MEXERICA_SHARED_TASKS_TEAM_MEMBERS: ${MEXERICA_SHARED_TASKS_TEAM_MEMBERS:-false}
+      MEXERICA_PROJECT_DELIVERABLES: ${MEXERICA_PROJECT_DELIVERABLES:-true}
+      MEXERICA_TURN_UNDO: ${MEXERICA_TURN_UNDO:-true}
+      MEXERICA_MODEL_CATALOG: ${MEXERICA_MODEL_CATALOG:-true}
+      MEXERICA_CONVERSATION_REWIND: ${MEXERICA_CONVERSATION_REWIND:-true}
+      MEXERICA_MCP_CALL_AUDIT: ${MEXERICA_MCP_CALL_AUDIT:-true}
+      MEXERICA_MCP_CALL_AUDIT_RETENTION_DAYS: ${MEXERICA_MCP_CALL_AUDIT_RETENTION_DAYS:-7}
+      MEXERICA_MCP_CALL_AUDIT_WRITES_PER_MINUTE: ${MEXERICA_MCP_CALL_AUDIT_WRITES_PER_MINUTE:-600}
+      MEXERICA_EXTERNAL_MCP: ${MEXERICA_EXTERNAL_MCP:-false}
+      MEXERICA_DELIVERABLE_COMMENTS: ${MEXERICA_DELIVERABLE_COMMENTS:-true}
+      MEXERICA_SHARED_TASKS_PAIRS: ${MEXERICA_SHARED_TASKS_PAIRS:-}
+      MEXERICA_TRANSLATION: ${MEXERICA_TRANSLATION:-false}
+      MEXERICA_PRIVATE_ROOMS: ${MEXERICA_PRIVATE_ROOMS:-true}
+      MEXERICA_PRIVATE_ROOMS_MAX_PACKET_KB: ${MEXERICA_PRIVATE_ROOMS_MAX_PACKET_KB:-}
+      MEXERICA_PRIVATE_ROOMS_MAX_PACKETS: ${MEXERICA_PRIVATE_ROOMS_MAX_PACKETS:-}
+      MEXERICA_VAULT_ENTRIES: ${MEXERICA_VAULT_ENTRIES:-false}
+      MEXERICA_VAULT_APPROVAL_V2: ${MEXERICA_VAULT_APPROVAL_V2:-false}
+      MEXERICA_VAULT_RESTART: ${MEXERICA_VAULT_RESTART:-false}
+      MEXERICA_VAULT_HISTORY_SINCE: ${MEXERICA_VAULT_HISTORY_SINCE:-}
+      MEXERICA_VAULT_PASSWORD: ${MEXERICA_VAULT_PASSWORD:-true}
+      MEXERICA_PERSONAL_TASKS_ENABLED: ${MEXERICA_PERSONAL_TASKS_ENABLED:-true}
+      MEXERICA_PERSONAL_TASKS_BLOCKS: ${MEXERICA_PERSONAL_TASKS_BLOCKS:-true}
+      MEXERICA_PERSONAL_PEOPLE_ENABLED: ${MEXERICA_PERSONAL_PEOPLE_ENABLED:-true}
+      MEXERICA_PERSONAL_NOTES_ENABLED: ${MEXERICA_PERSONAL_NOTES_ENABLED:-true}
+      MEXERICA_PERSONAL_TASKS_PILOT: ${MEXERICA_PERSONAL_TASKS_PILOT:-}
+      MEXERICA_PERSONAL_PEOPLE_PILOT: ${MEXERICA_PERSONAL_PEOPLE_PILOT:-}
+      MEXERICA_PERSONAL_NOTES_PILOT: ${MEXERICA_PERSONAL_NOTES_PILOT:-}
+      # Arquivos dos Documentos do Cofre: pasta propria num volume persistente (abaixo),
+      # ou um balde S3 proprio. Sem nenhum dos dois, o servidor nao oferece Documento.
+      MEXERICA_VAULT_FILES_DIR: ${MEXERICA_VAULT_FILES_DIR:-/data/vault-files}
+      MEXERICA_VAULT_FILES_S3_BUCKET: ${MEXERICA_VAULT_FILES_S3_BUCKET:-}
+      MEXERICA_VAULT_FILES_S3_ENDPOINT: ${MEXERICA_VAULT_FILES_S3_ENDPOINT:-}
+      MEXERICA_VAULT_FILES_S3_REGION: ${MEXERICA_VAULT_FILES_S3_REGION:-}
+      MEXERICA_VAULT_FILES_S3_ACCESS_KEY_ID: ${MEXERICA_VAULT_FILES_S3_ACCESS_KEY_ID:-}
+      MEXERICA_VAULT_FILES_S3_SECRET_ACCESS_KEY: ${MEXERICA_VAULT_FILES_S3_SECRET_ACCESS_KEY:-}
+      MEXERICA_CODING_PLUGIN_TEAMS: ${MEXERICA_CODING_PLUGIN_TEAMS:-}
+      MEXERICA_CODING_PLUGIN_DISABLED: ${MEXERICA_CODING_PLUGIN_DISABLED:-}
+      MEXERICA_SKYBERGA_ENABLED: ${MEXERICA_SKYBERGA_ENABLED:-true}
+      MEXERICA_SKYBERGA_LIVE: ${MEXERICA_SKYBERGA_LIVE:-true}
+      MEXERICA_SKYBERGA_VOICE_VAULT_WEBRTC: ${MEXERICA_SKYBERGA_VOICE_VAULT_WEBRTC:-false}
+      MEXERICA_SKYBERGA_LIVE_PROVIDERS: ${MEXERICA_SKYBERGA_LIVE_PROVIDERS:-}
+      MEXERICA_SKYBERGA_GEMINI_LIVE_API_KEY: ${MEXERICA_SKYBERGA_GEMINI_LIVE_API_KEY:-}
+      MEXERICA_SKYBERGA_OPENAI_REALTIME_API_KEY: ${MEXERICA_SKYBERGA_OPENAI_REALTIME_API_KEY:-}
+      MEXERICA_CHANNEL_ROUTER_JEV: ${MEXERICA_CHANNEL_ROUTER_JEV:-false}
+      MEXERICA_CHANNEL_ROUTER_JEV_URL: ${MEXERICA_CHANNEL_ROUTER_JEV_URL:-}
+      MEXERICA_CHANNEL_ROUTER_JEV_MODEL: ${MEXERICA_CHANNEL_ROUTER_JEV_MODEL:-}
+      CONNECTOR_OAUTH_DEFERRED_BIND: ${CONNECTOR_OAUTH_DEFERRED_BIND:-false}
+      OTEL_ENABLED: ${OTEL_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-}
+      LINEAR_TOKEN_ENCRYPTION_KEY: ${LINEAR_TOKEN_ENCRYPTION_KEY:-}
+      MEXERICA_WEBHOOK_ENCRYPTION_KEY: ${MEXERICA_WEBHOOK_ENCRYPTION_KEY:-}
+      MEXERICA_TRANSCRIPTION: ${MEXERICA_TRANSCRIPTION:-false}
+      MEXERICA_TRANSCRIPTION_MANAGED_KEY: ${MEXERICA_TRANSCRIPTION_MANAGED_KEY:-}
+      MEXERICA_TRANSCRIPTION_FREE_MINUTES: ${MEXERICA_TRANSCRIPTION_FREE_MINUTES:-}
+      MEXERICA_TRANSCRIPTION_OVERAGE_USD_PER_HOUR: ${MEXERICA_TRANSCRIPTION_OVERAGE_USD_PER_HOUR:-}
+      MEXERICA_TRANSCRIPTION_MAX_FILE_MINUTES: ${MEXERICA_TRANSCRIPTION_MAX_FILE_MINUTES:-}
+      MEXERICA_TRANSCRIPTION_MAX_FILE_MB: ${MEXERICA_TRANSCRIPTION_MAX_FILE_MB:-}
+      MEXERICA_TRANSCRIPTION_ALERT_HOURS: ${MEXERICA_TRANSCRIPTION_ALERT_HOURS:-}
+      MEXERICA_TRANSCRIPTION_API_URL: ${MEXERICA_TRANSCRIPTION_API_URL:-}
+      MEXERICA_TRANSCRIPTION_UPLOAD_HOSTS: ${MEXERICA_TRANSCRIPTION_UPLOAD_HOSTS:-}
+      RECALL_API_KEY: ${RECALL_API_KEY:-}
+      RECALL_WEBHOOK_SECRET: ${RECALL_WEBHOOK_SECRET:-}
+      RECALL_REGION: ${RECALL_REGION:-}
+      RECALL_ALLOWED_TEAMS: ${RECALL_ALLOWED_TEAMS:-}
+      MEETING_NEW_JOINS_PAUSED: ${MEETING_NEW_JOINS_PAUSED:-true}
+      RECALL_MAX_BOTS_PER_TEAM_PER_DAY: ${RECALL_MAX_BOTS_PER_TEAM_PER_DAY:-}
+      RECALL_MAX_CONCURRENT_BOTS_PER_TEAM: ${RECALL_MAX_CONCURRENT_BOTS_PER_TEAM:-}
+      RECALL_WAITING_ROOM_TIMEOUT_SECONDS: ${RECALL_WAITING_ROOM_TIMEOUT_SECONDS:-}
+      RECALL_NOONE_JOINED_TIMEOUT_SECONDS: ${RECALL_NOONE_JOINED_TIMEOUT_SECONDS:-}
+      RECALL_MAX_DURATION_SECONDS: ${RECALL_MAX_DURATION_SECONDS:-}
+      RECALL_TRANSCRIPT_PROVIDER: ${RECALL_TRANSCRIPT_PROVIDER:-}
+      RECALL_STT_PROVIDER: ${RECALL_STT_PROVIDER:-}
+      RECALL_DEEPGRAM_MODEL: ${RECALL_DEEPGRAM_MODEL:-}
+      RECALL_STT_LANGUAGE: ${RECALL_STT_LANGUAGE:-}
+      RECALL_SEPARATE_STREAMS: ${RECALL_SEPARATE_STREAMS:-}
+      MEETING_GOOGLE_TTS_API_KEY: ${MEETING_GOOGLE_TTS_API_KEY:-}
+      MEXERICA_BERGA_AUTOPILOT_SCHEDULER: ${MEXERICA_BERGA_AUTOPILOT_SCHEDULER:-true}
+      MEXERICA_BERGA_AUTOPILOT_AUTO: ${MEXERICA_BERGA_AUTOPILOT_AUTO:-true}
+      # Mensagem guardada sem internet: entrega uma vez so, e arquivo que retoma (MEP-725).
+      MEXERICA_OFFLINE_SEND: ${MEXERICA_OFFLINE_SEND:-true}
+      MEXERICA_LOOPS: ${MEXERICA_LOOPS:-true}
+      # Mensagem suspeita de webhook espera a pessoa decidir antes de acordar o Bot (MEP-1558).
+      MEXERICA_HELD_MESSAGES: ${MEXERICA_HELD_MESSAGES:-true}
+      MEXERICA_WORKFLOWS: ${MEXERICA_WORKFLOWS:-true}
+      MEXERICA_WORKFLOW_REPAIRS: ${MEXERICA_WORKFLOW_REPAIRS:-true}
+      MEXERICA_SCHEDULED_EXEC_GATES: ${MEXERICA_SCHEDULED_EXEC_GATES:-false}
+      MEXERICA_SCHEDULED_EXEC_GATE_ALLOWLIST: ${MEXERICA_SCHEDULED_EXEC_GATE_ALLOWLIST:-}
+      MEXERICA_SCHEDULED_HTTP_GATES: ${MEXERICA_SCHEDULED_HTTP_GATES:-false}
+      MEXERICA_SCHEDULED_READS_GATES: ${MEXERICA_SCHEDULED_READS_GATES:-true}
+      MEXERICA_SCHEDULED_GATE_MAX_CONCURRENT: ${MEXERICA_SCHEDULED_GATE_MAX_CONCURRENT:-4}
+      MEXERICA_SCHEDULED_CHECKS: ${MEXERICA_SCHEDULED_CHECKS:-true}
+      MEXERICA_IDLE_WARM_COMPACTION: ${MEXERICA_IDLE_WARM_COMPACTION:-true}
+      MEXERICA_BOT_DATA: ${MEXERICA_BOT_DATA:-true}
+      MEXERICA_USAGE_SPIKE: ${MEXERICA_USAGE_SPIKE:-true}
+      MEXERICA_IDLE_HIBERNATION: ${MEXERICA_IDLE_HIBERNATION:-true}
+      MEXERICA_BERGA_DIRECTOR: ${MEXERICA_BERGA_DIRECTOR:-true}
+      MEXERICA_BERGA_DELEGATION_GUIDE: ${MEXERICA_BERGA_DELEGATION_GUIDE:-true}
+      MEXERICA_BERGA_FULL_ACCESS: ${MEXERICA_BERGA_FULL_ACCESS:-true}
+      MEXERICA_BERGA_ALWAYS_LOADED: ${MEXERICA_BERGA_ALWAYS_LOADED:-true}
+      MEXERICA_BERGA_OUTCOMES: ${MEXERICA_BERGA_OUTCOMES:-true}
+      MEXERICA_RESERVED_BOTS: ${MEXERICA_RESERVED_BOTS:-true}
+      MEXERICA_BERGA_UNTIL: ${MEXERICA_BERGA_UNTIL:-true}
+      MEXERICA_RESEARCH: ${MEXERICA_RESEARCH:-true}
+      MEXERICA_RESEARCH_CALLS_PER_TURN: ${MEXERICA_RESEARCH_CALLS_PER_TURN:-10}
+      MEXERICA_RESEARCH_CALLS_PER_DAY: ${MEXERICA_RESEARCH_CALLS_PER_DAY:-50}
+      MEXERICA_OUTSIDE_CHECK: ${MEXERICA_OUTSIDE_CHECK:-true}
+      MEXERICA_OUTSIDE_CHECK_READS_PER_DAY: ${MEXERICA_OUTSIDE_CHECK_READS_PER_DAY:-2000}
+      MEXERICA_OUTSIDE_CHECK_DOUBTS_PER_DAY: ${MEXERICA_OUTSIDE_CHECK_DOUBTS_PER_DAY:-200}
+      MEXERICA_IMAGES: ${MEXERICA_IMAGES:-true}
+      MEXERICA_IMAGES_PER_DAY: ${MEXERICA_IMAGES_PER_DAY:-10}
+      MEXERICA_WEBSEARCH: ${MEXERICA_WEBSEARCH:-}
+      MEXERICA_WEBSEARCH_PAID_FALLBACK: ${MEXERICA_WEBSEARCH_PAID_FALLBACK:-false}
+      MEXERICA_WEBSEARCH_TURN_CAP_USD: ${MEXERICA_WEBSEARCH_TURN_CAP_USD:-}
+      MEXERICA_WEBSEARCH_DIRECT_REQUEST_CAP_USD: ${MEXERICA_WEBSEARCH_DIRECT_REQUEST_CAP_USD:-}
+      MEXERICA_WEBSEARCH_DIRECT_TEAM_CAPS: ${MEXERICA_WEBSEARCH_DIRECT_TEAM_CAPS:-}
+      MEXERICA_WEBSEARCH_TASK_CAP_USD: ${MEXERICA_WEBSEARCH_TASK_CAP_USD:-}
+      MEXERICA_WEBSEARCH_MAX_CALLS_PER_TURN: ${MEXERICA_WEBSEARCH_MAX_CALLS_PER_TURN:-}
+      MEXERICA_WEBSEARCH_TIMEOUT_MS: ${MEXERICA_WEBSEARCH_TIMEOUT_MS:-}
+      MEXERICA_WEBSEARCH_MAX_RESPONSE_BYTES: ${MEXERICA_WEBSEARCH_MAX_RESPONSE_BYTES:-}
+      MEXERICA_WEBSEARCH_BLOCKED_DOMAINS: ${MEXERICA_WEBSEARCH_BLOCKED_DOMAINS:-}
+      MEXERICA_WEBSEARCH_ALLOWED_DOMAINS: ${MEXERICA_WEBSEARCH_ALLOWED_DOMAINS:-}
+      MEXERICA_WEBSEARCH_ENABLED_RECIPES: ${MEXERICA_WEBSEARCH_ENABLED_RECIPES:-}
+      MEXERICA_WEBSEARCH_BRAVE_API_KEY: ${MEXERICA_WEBSEARCH_BRAVE_API_KEY:-}
+      MEXERICA_WEBSEARCH_TAVILY_API_KEY: ${MEXERICA_WEBSEARCH_TAVILY_API_KEY:-}
+      <<: *arquivos
+    # Arquivos dos bots (MEXERICA_BOT_STORAGE): volume proprio, para nao sumirem
+    # quando o backend e recriado. Num volume novo, passe a posse da pasta ao usuario
+    # bun uma vez (README.md, secao Funcoes ligaveis).
+    volumes:
+      - bot-storage:/data/bot-storage
+      # Arquivos dos Documentos do Cofre (MEXERICA_VAULT_FILES_DIR): volume proprio,
+      # separado dos arquivos dos bots. Num volume novo, passe a posse ao usuario bun.
+      - vault-files:/data/vault-files
+  # Confere, antes de cada subida do backend, que o endereco e a chave de cada
+  # armazenamento de arquivos combinam (deploy/mexerica/conferir-arquivos.sh).
+  # Se nao combinam, ele sai com erro e o backend nao sobe. Nao usa rede.
+  guarda-arquivos:
+    image: docker.io/rclone/rclone:1.76.0
+    entrypoint: ['/bin/sh', '/conferir-arquivos.sh']
+    network_mode: none
+    restart: 'no'
+    volumes:
+      - ../mexerica/conferir-arquivos.sh:/conferir-arquivos.sh:ro
+      # Lista de origens aprovadas para o S3 de fora (arquivos-r2.md). Sem o
+      # arquivo, o compose para com erro em vez de criar uma pasta no lugar.
+      - type: bind
+        source: ./arquivos-origens-aprovadas
+        target: /origens-aprovadas
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *arquivos
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+  runtime:
+    restart: always
+    # Em producao o backend so aceita ws:// sem TLS para um nome terminado em
+    # .svc (rede interna). Este apelido deixa o runtime ser registrado como
+    # ws://runtime.mexerica.svc:8080/acp, sem sair da rede dos conteineres.
+    networks:
+      default:
+        aliases: [runtime.mexerica.svc]
+  # Redis (Valkey, licenca BSD) so na rede interna `data`, com senha, gravando
+  # em disco (appendonly) e sem descartar chaves quando a memoria enche, como
+  # pedem as filas. Ele nao entra no backup: o backend refaz as agendas cron ao
+  # subir, mas os trabalhos ja na fila existem so aqui (veja producao.md).
+  redis:
+    image: docker.io/valkey/valkey:8.1.12-alpine@sha256:c3b7a10e8080c9de0c61791a78c791b293fa440e791d7b67bcd2be968f3446a7
+    networks: [data]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env (veja deploy/mexerica/env.exemplo)}
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        umask 077
+        rm -f /tmp/valkey.conf
+        printf 'requirepass %s\nappendonly yes\nmaxmemory-policy noeviction\ndir /data\n' "$$REDIS_PASSWORD" > /tmp/valkey.conf
+        chown valkey:valkey /tmp/valkey.conf
+        exec docker-entrypoint.sh valkey-server /tmp/valkey.conf
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" valkey-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    restart: always
+  # O Sentinel aponta para o Redis pelo nome do servico. Com um so Redis ele nao
+  # troca de servidor; esta aqui porque o backend so conecta por ele.
+  redis-sentinel:
+    image: docker.io/valkey/valkey:8.1.12-alpine@sha256:c3b7a10e8080c9de0c61791a78c791b293fa440e791d7b67bcd2be968f3446a7
+    networks: [data]
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env (veja deploy/mexerica/env.exemplo)}
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        umask 077
+        rm -f /tmp/sentinel.conf
+        printf 'port 26379\nrequirepass %s\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor mexerica redis 6379 1\nsentinel auth-pass mexerica %s\nsentinel down-after-milliseconds mexerica 5000\n' "$$REDIS_PASSWORD" "$$REDIS_PASSWORD" > /tmp/sentinel.conf
+        chown valkey:valkey /tmp/sentinel.conf
+        exec docker-entrypoint.sh valkey-sentinel /tmp/sentinel.conf
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$REDIS_PASSWORD" valkey-cli -p 26379 sentinel get-master-addr-by-name mexerica | grep -q redis',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    restart: always
+  # Endereco publico: o tunel da Cloudflare so faz conexao de saida e entrega ao
+  # backend o hostname do config.yml (o mesmo de NUPHOS_PUBLIC_BACKEND_URL).
+  # Roda como root do conteiner, que no Podman sem root e o proprio usuario
+  # mexerica, para conseguir ler a credencial (600).
+  # O nivel de log fica fixo em info: em debug o tunel grava o endereco de cada
+  # pedido, e o endereco privado de um Bot de fora leva a chave da conexao.
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:2026.11.2
+    command: tunnel --no-autoupdate --loglevel info --config /etc/cloudflared/config.yml run
+    user: '0:0'
+    restart: always
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - /home/mexerica/cloudflared:/etc/cloudflared:ro
+    networks: [default, gestao]
+
+# Nomes fisicos fixos, como os do docker-compose.yml: o projeto passou de
+# nuphos-local para mexerica-local (MEP-395) e, sem `name:`, estes dois volumes
+# virariam volumes novos e vazios num servidor que ja existia.
+# Rede so do backend e do cloudflared, para a entrada privada da gestao. Sem saida
+# para fora (internal); o cloudflared sai pela rede padrao.
+networks:
+  gestao:
+    internal: true
+
+volumes:
+  redis-data:
+    name: nuphos-local_redis-data
+  bot-storage:
+    name: nuphos-local_bot-storage
+  vault-files:
+    name: nuphos-local_vault-files

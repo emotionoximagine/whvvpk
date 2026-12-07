@@ -1,0 +1,140 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { Hono } from 'hono'
+import { z } from 'zod'
+
+import { config } from '@/config'
+import { credentialSource, getConversationBySessionId } from '@/lib/agent/db'
+import { isBot } from '@/lib/agent/db/read-state'
+import { verifyPreviewMcpToken } from '@/lib/claude-code-preview/mcp-token'
+import { desktopCallbackResponse } from '@/lib/desktop-callback-page'
+import { AppError } from '@/lib/errors'
+import { getNuphosUserById, getTeamMembership } from '@/lib/identity'
+import { isTokenRevoked } from '@/lib/internal-token/revocation'
+import { logError } from '@/lib/observability'
+import {
+  claimPersonalCredential,
+  deletePersonalCredential,
+  listPersonalCredentials,
+  PERSONAL_CREDENTIAL_PROVIDERS,
+  personalGoogleTokenOf,
+  personalOwnToken,
+  stagePersonalCredentialOAuth,
+  startPersonalCredentialOAuth,
+} from '@/lib/personal-credentials'
+import {
+  composioToolProvider,
+  composioUserId,
+  executeComposioTool,
+} from '@/lib/personal-credentials/composio'
+import { NAMES } from '@/lib/personal-credentials/exchange'
+import { isGoogleProvider, teamGoogleClient } from '@/lib/personal-credentials/google'
+import { zv } from '@/lib/validate'
+import { appLink } from '@/mexerica/app-link'
+import { pluginsBrandText } from '@/mexerica/brand'
+import { assertOlderRecordCurrent } from '@/mexerica/composio-google-migrated'
+import { personalConnectionNameRoutes } from '@/mexerica/connection-name-routes'
+import { enforcePersonalConnectionPolicy } from '@/mexerica/connection-policy-store'
+import { legacyGmailAccount } from '@/mexerica/gmail-accounts'
+import { genericGmailAccount, gmailGenericEnabled } from '@/mexerica/gmail-generic'
+import { gmailAccountId, legacyGmailId, requireGmailAccount } from '@/mexerica/gmail-policy'
+import { gmailAccountRoutes } from '@/mexerica/gmail-routes'
+import { directGoogleOAuthEnabled, requireDirectGoogleOAuth } from '@/mexerica/google-direct-oauth'
+import { requireAuth } from '@/middleware/auth'
+
+import type { AuthVariables } from '@/middleware/auth'
+import type { PersonalCredentialProvider } from '@/models'
+
+// A member's own GitHub / Linear / Google grants. Only a signed-in user session reaches
+// these: conversation tokens are not accepted by requireAuth, so an agent can
+// never start, list or remove a Personal Credential.
+export const personalCredentialRoutes = new Hono<{ Variables: AuthVariables }>()
+personalCredentialRoutes.route('/connection-names', personalConnectionNameRoutes)
+personalCredentialRoutes.route('/gmail-accounts', gmailAccountRoutes)
+
+// The approver's app claims the staged grant with its signed-in session.
+const DESKTOP_RETURN = appLink('personal-credential')
+
+function providerParam(value: string | undefined): PersonalCredentialProvider {
+  if (!PERSONAL_CREDENTIAL_PROVIDERS.includes(value as PersonalCredentialProvider)) {
+    throw new AppError(404, 'not_found', 'Unknown Personal Credential provider')
+  }
+
+  return value as PersonalCredentialProvider
+}
+
+personalCredentialRoutes.get('/', requireAuth, async (c) =>
+  c.json({ credentials: await listPersonalCredentials(c.get('userId')) }),
+)
+
+// Gmail / Google Drive name the team whose OAuth client to connect through.
+personalCredentialRoutes.post('/:provider/start', requireAuth, async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { teamId?: unknown } | null
+  const teamId = typeof body?.teamId === 'string' ? body.teamId : undefined
+
+  return c.json(
+    await startPersonalCredentialOAuth(
+      c.get('userId'),
+      providerParam(c.req.param('provider')),
+      teamId,
+    ),
+  )
+})
+
+// The member's own app finishes a grant the callback staged, proving with the
+// callback's one-time code that the approval reached it.
+personalCredentialRoutes.post('/:provider/complete', requireAuth, async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { state?: unknown; code?: unknown } | null
+
+  if (typeof body?.state !== 'string' || typeof body.code !== 'string') {
+    throw new AppError(400, 'invalid_request', 'Body must include the callback state and code')
+  }
+
+  return c.json(
+    await claimPersonalCredential(
+      c.get('userId'),
+      providerParam(c.req.param('provider')),
+      body.state,
+      body.code,
+    ),
+  )
+})
+
+personalCredentialRoutes.delete('/:provider', requireAuth, async (c) => {
+  await deletePersonalCredential(
+    c.get('userId'),
+    providerParam(c.req.param('provider')),
+    c.req.query('teamId'),
+    c.req.query('connectionId'),
+  )
+
+  return c.body(null, 204)
+})
+
+// Public: the provider redirects the browser here. The state ties the code to
+// the member who started the flow; it is single-use and expires in 10 minutes.
+personalCredentialRoutes.get('/:provider/callback', async (c) => {
+  const provider = providerParam(c.req.param('provider'))
+  const state = c.req.query('state') ?? ''
+  const code = c.req.query('code') ?? ''
+  // Composio returns with status and connected_account_id instead of a code.
+  const composio = c.req.query('status')
+  const error = c.req.query('error') ?? (composio === 'failed' ? 'access_denied' : undefined)
+  const back = (params: Record<string, string>) =>
+    desktopCallbackResponse(c, DESKTOP_RETURN, params)
+
+  if (!state || error || (!code && composio !== 'success')) {
+    return back({ provider, ...(state ? { state } : {}), error: error ?? 'missing_code' })
+  }
+  try {
+    return back({ provider, ...(await stagePersonalCredentialOAuth(provider, state, code)) })
+  } catch (error) {
+    logError('personal_credential.callback_failed', error, { provider })
+
+    return back({
+      provider,
+      state,
+      error: error instanceof AppError ? error.code : 'exchange_failed',
+    })
+  }
+})

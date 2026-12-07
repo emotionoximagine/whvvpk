@@ -1,0 +1,50 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+import { expect, test } from 'bun:test'
+
+import { useBotDeletion } from '@/lib/test/doubles/bot-deletion'
+import { useDb } from '@/lib/test/doubles/db'
+
+import { syncConversationTranscriptUnlocked } from './transcript'
+
+// No conversation here went with a deleted Bot.
+useBotDeletion({ wasDeletedWithBot: async () => false })
+
+const updates: { $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> }[] = []
+
+useDb({
+  db: () => ({
+    collection: () => ({
+      updateOne: (
+        _filter: unknown,
+        update: { $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> },
+      ) => {
+        updates.push(update)
+
+        return Promise.resolve({ upsertedCount: updates.length === 1 ? 1 : 0, matchedCount: 1 })
+      },
+      deleteMany: () => Promise.resolve({ deletedCount: 0 }),
+      find: () => ({ toArray: () => Promise.resolve([]) }),
+      bulkWrite: () => Promise.resolve({}),
+    }),
+  }),
+})
+
+test('syncConversationTranscript forwards workspace to upsertConversationShell on insert', async () => {
+  const workspace = { kind: 'folder' as const, path: '/Users/dev/project', runtimeId: 'local-1' }
+
+  const result = await syncConversationTranscriptUnlocked({
+    sessionId: 'fork-ws-1',
+    userId: 'owner',
+    teamId: 'team-1',
+    title: 'Forked task',
+    firstMessage: 'hello',
+    messages: [],
+    agentRuntime: 'claude-code',
+    runtimeId: 'local-1',
+    runtimeLabel: 'My Mac',
+    workspace,
+  })
+
+  expect(result).toEqual({ isNew: true })
+  expect(updates[0]?.$setOnInsert?.workspace).toEqual(workspace)
+})

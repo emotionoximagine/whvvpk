@@ -1,0 +1,32 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { isMexeriquinha } from '../mexerica/mexeriquinhas.ts'
+
+/** A Bot's face: its character (or photo URL) and the tint a character sits on. */
+type Face = { avatar: string | null | undefined; background: string }
+
+/** Save the name and the face independently: keeping one must not discard the other. */
+export async function saveBotIdentity(
+  title: string,
+  draft: string,
+  current: Face,
+  next: Face,
+  actions: {
+    rename: (name: string) => Promise<void>
+    setAvatar: (avatar: string, background: string) => Promise<void>
+  },
+) {
+  const name = draft.trim()
+
+  if (!name) return
+  const { avatar, background } = next
+  const rename = name !== title ? () => actions.rename(name) : undefined
+  const setFace =
+    avatar && (avatar !== current.avatar || background !== current.background)
+      ? () => actions.setAvatar(avatar, background)
+      : undefined
+
+  for (const save of isMexeriquinha(avatar) ? [setFace, rename] : [rename, setFace]) {
+    if (save) await save()
+  }
+}

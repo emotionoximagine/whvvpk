@@ -1,0 +1,162 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+import { parseFileListing } from '../files/contract'
+
+import { MAX_DRIVE_UPLOAD } from './contract'
+
+import type {
+  DriveAction,
+  DriveChoices,
+  DriveDoc,
+  DriveEntry,
+  DriveFound,
+  DriveHost,
+  DriveInput,
+  DriveOperation,
+  DriveRecovery,
+  DriveTarget,
+} from './contract'
+import type { StoredFile } from '../files/contract'
+
+async function request<T>(teamId: string, op: DriveOperation): Promise<T> {
+  const response = await window.api.mexericaDrive(teamId, op)
+
+  if (!response.ok) throw Object.assign(new Error(response.message), { status: response.status })
+
+  return response.value as T
+}
+
+async function driveFlag(
+  name: 'botStorageDocuments' | 'driveMove' | 'driveOwnPlace' | 'driveFolders',
+) {
+  try {
+    const flags = await request<Record<string, unknown>>('', { kind: 'capabilities' })
+
+    return flags[name] === true
+  } catch {
+    return false
+  }
+}
+
+export function driveEnabled() {
+  return driveFlag('botStorageDocuments')
+}
+export function driveMoveEnabled() {
+  return driveFlag('driveMove')
+}
+
+/** Whether the server keeps documents only in their payer's own place and says where (MEP-427). */
+export function driveOwnPlace() {
+  return driveFlag('driveOwnPlace')
+}
+
+/** Whether the server keeps empty folders and renames or deletes one whole (MEP-1805). */
+export function driveFoldersEnabled() {
+  return driveFlag('driveFolders')
+}
+
+export async function driveHosts(teamId: string) {
+  return (await request<{ hosts: DriveHost[] }>(teamId, { kind: 'hosts' })).hosts
+}
+
+export function driveChoices(teamId: string) {
+  return request<DriveChoices>(teamId, { kind: 'choices' })
+}
+export async function driveBrowserAvailable(teamId: string) {
+  return (await request<{ available?: boolean }>(teamId, { kind: 'browser' }))?.available === true
+}
+export function listDocuments(teamId: string, wiki = false, query = '') {
+  return request<DriveEntry[]>(teamId, { kind: 'list', wiki, ...(wiki && query ? { query } : {}) })
+}
+export function searchDocuments(teamId: string, wiki: boolean, query: string) {
+  return request<DriveFound>(teamId, { kind: 'search', wiki, query })
+}
+export function listBrowserDocuments(teamId: string) {
+  return request<DriveEntry[]>(teamId, { kind: 'browserDocuments' })
+}
+export function readRecovery(teamId: string, id: string, wiki: boolean) {
+  return request<DriveRecovery>(teamId, { kind: 'access', id, wiki })
+}
+export function readDocument(teamId: string, id: string, version?: number | 'wiki') {
+  return request<DriveDoc>(teamId, { kind: 'read', id, version })
+}
+export function createDocument(teamId: string, input: DriveInput) {
+  return request<DriveDoc>(teamId, { kind: 'create', input })
+}
+export function withdrawDocument(teamId: string, id: string, withdrawKey: string) {
+  return request<{ ok: true }>(teamId, { kind: 'withdraw', id, withdrawKey })
+}
+export function moveDocument(
+  teamId: string,
+  id: string,
+  expectedSequence: number,
+  confirm = false,
+) {
+  return request<{ sequence: number; leftovers: number }>(teamId, {
+    kind: confirm ? 'confirmMove' : 'move',
+    id,
+    expectedSequence,
+  })
+}
+export function changeDocument(teamId: string, id: string, version: number, change: DriveAction) {
+  return request<DriveDoc | Omit<DriveDoc, 'content'>>(teamId, {
+    kind: 'change',
+    id,
+    version,
+    change,
+  })
+}
+export async function listDriveFiles(
+  teamId: string,
+  target: DriveTarget,
+  folder: string,
+  browseOnly = false,
+) {
+  return parseFileListing(
+    await request(teamId, { kind: browseOnly ? 'browserFiles' : 'files', target, folder }),
+  )
+}
+export async function listDriveTrash(teamId: string, target: DriveTarget) {
+  return parseFileListing(await request(teamId, { kind: 'trash', target }))
+}
+/** One change to a file or a folder; the answer is only that it was done. */
+export async function changeDrive(
+  teamId: string,
+  op: Extract<
+    DriveOperation,
+    {
+      kind:
+        | 'changeFile'
+        | 'trashFile'
+        | 'restoreFile'
+        | 'createFolder'
+        | 'renameFolder'
+        | 'deleteFolder'
+    }
+  >,
+) {
+  await request(teamId, op)
+}
+export function downloadDriveFile(teamId: string, target: DriveTarget, file: StoredFile) {
+  return request<boolean>(teamId, {
+    kind: 'download',
+    target,
+    id: file.id,
+    name: file.name,
+  })
+}
+export async function uploadDriveFile(
+  teamId: string,
+  target: DriveTarget,
+  folder: string,
+  file: File,
+) {
+  if (file.size > MAX_DRIVE_UPLOAD) throw new Error('File exceeds the 100 MiB upload limit')
+  await request(teamId, {
+    kind: 'upload',
+    target,
+    folder,
+    name: file.name,
+    contentType: file.type,
+    bytes: await file.arrayBuffer(),
+  })
+}

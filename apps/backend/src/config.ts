@@ -1,0 +1,218 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+// The backend's single source of truth for environment variables. The value
+// each key takes — and the comment explaining it — lives in one of the section
+// modules under `src/config/`; this file only composes them into the `config`
+// object every other module imports. Nothing outside `src/config.ts` and
+// `src/config/` may read process.env (config.env-sync.test.ts enforces both
+// that and .env.example staying in sync with the sections).
+
+import { agentConfig } from './config/agent'
+import { boxConfig } from './config/box'
+import { botBridgeConfig } from './config/bot-bridge'
+import { byosCloudConfig } from './config/byos-cloud'
+import { byosIntegrationsConfig } from './config/byos-integrations'
+import { claudeCodePreviewConfig } from './config/claude-code-preview'
+import { coreConfig } from './config/core'
+import { dashboardsConfig } from './config/dashboards'
+import { bool, optionalList } from './config/env'
+import { meetingsConfig } from './config/meetings'
+import { messagingConfig } from './config/messaging'
+import { mexericaAiGatewayConfig } from './config/mexerica-ai-gateway'
+import { mexericaBergaAutopilotConfig } from './config/mexerica-berga-autopilot'
+import { mexericaBotStorageConfig } from './config/mexerica-bot-storage'
+import { mexericaChannelRouterConfig } from './config/mexerica-channel-router'
+import { mexericaSkybergaConfig } from './config/mexerica-skyberga'
+import { mexericaDecisionFilesConfig } from './config/mexerica-decision-files'
+import {
+  mexericaDeliverableCommentsEnabled,
+  mexericaProjectDeliverablesEnabled,
+} from './config/mexerica-deliverables'
+import { mexericaExternalMcpConfig } from './config/mexerica-external-mcp'
+import { mexericaMcpCallAuditConfig } from './config/mexerica-mcp-call-audit'
+import { mexericaRewindEnabled } from './config/mexerica-rewind'
+import { mexericaTurnUndoEnabled } from './config/mexerica-turn-undo'
+import { mexericaTurnPauseConfig } from './config/mexerica-turn-pause'
+import { mexericaModelCatalogEnabled } from './config/mexerica-model-catalog'
+import { mexericaComputerUseConfig } from './config/mexerica-computer-use'
+import { mexericaWebrtcConfig } from './config/mexerica-webrtc'
+import { mexericaDeviceAppsConfig } from './config/mexerica-device-apps'
+import { mexericaGestaoConfig } from './config/mexerica-gestao'
+import { mexericaGmailReviewConfig } from './config/mexerica-gmail-review'
+import { mexericaGithubAccountRulesConfig } from './config/mexerica-github-account-rules'
+import { mexericaMemoryConfig } from './config/mexerica-memory'
+import { mexericaIdleWarmCompactionEnabled } from './config/mexerica-idle-compaction'
+import { mexericaUsageSpikeEnabled } from './config/mexerica-usage-spike'
+import {
+  mexericaIdleHibernationEnabled,
+  mexericaIdleMemoryMinutes,
+} from './config/mexerica-idle-memory'
+import { mexericaHeldMessagesEnabled } from './config/mexerica-held-messages'
+import { mexericaLoopsEnabled } from './config/mexerica-loops'
+import {
+  mexericaWorkflowRepairsEnabled,
+  mexericaWorkflowsEnabled,
+} from './config/mexerica-workflows'
+import { mexericaGateReadsConfig } from './config/mexerica-gate-reads'
+import { mexericaScheduledChecksEnabled } from './config/mexerica-scheduled-checks'
+import { mexericaScheduledGateConfig } from './config/mexerica-scheduled-gate'
+import { mexericaOfflineSendEnabled } from './config/mexerica-offline-send'
+import { mexericaMessageQueueConfig } from './config/mexerica-message-queue'
+import { mexericaMeteringConfig } from './config/mexerica-metering'
+import { mexericaOriginErasureConfig } from './config/mexerica-origin-erasure'
+import { mexericaPersonalTasksConfig } from './config/mexerica-personal-tasks'
+import { mexericaPersonalNotesConfig } from './config/mexerica-personal-notes'
+import { mexericaPersonalPeopleConfig } from './config/mexerica-personal-people'
+import { mexericaPrivateRoomsConfig } from './config/mexerica-private-rooms'
+import { mexericaReservedBotsConfig } from './config/mexerica-reserved-bots'
+import { mexericaSharedTasksConfig } from './config/mexerica-shared-tasks'
+import { mexericaOfficialMcpConfig } from './config/mexerica-official-mcp'
+import { mexericaGoogleCalendarConfig } from './config/mexerica-google-calendar'
+import { mexericaPublicBotsConfig } from './config/mexerica-public-bots'
+import { mexericaReactionsConfig } from './config/mexerica-reactions'
+import { mexericaSearchConfig } from './config/mexerica-search'
+import { mexericaXBotConfig } from './config/mexerica-x-bot'
+import { mexericaSupportTicketsConfig } from './config/mexerica-support-tickets'
+import { mexericaRuntimeReleasesConfig } from './config/mexerica-runtime-releases'
+import { readBatchConfig } from './config/mexerica-read-batch'
+import { mexericaSkillLinksConfig } from './config/mexerica-skill-links'
+import { mexericaCalendlyConfig } from './config/mexerica-calendly'
+import { mexericaOpenAIAsyncConfig } from './config/mexerica-openai-async'
+import { mexericaSkillPacksConfig } from './config/mexerica-skill-packs'
+import { mexericaSkillApprovalConfig } from './config/mexerica-skill-approval'
+import { mexericaSkillsDiscoverConfig } from './config/mexerica-skills-discover'
+import { mexericaChatMapsConfig } from './config/mexerica-chat-maps'
+import { mexericaBotDataEnabled } from './config/mexerica-bot-data'
+import { mexericaBotPacksConfig } from './config/mexerica-bot-packs'
+import { mexericaLinearConfig } from './config/mexerica-linear'
+import { mexericaMailConfig } from './config/mexerica-mail'
+import { mexericaPluginPlatformConfig } from './config/mexerica-plugin-platform'
+import { mexericaTranscriptionConfig } from './config/mexerica-transcription'
+import { mexericaVaultEntriesConfig } from './config/mexerica-vault-entries'
+import { mexericaOutsideCheckConfig } from './config/mexerica-outside-check'
+import { mexericaImagesConfig } from './config/mexerica-images'
+import { mexericaResearchConfig } from './config/mexerica-research'
+import { mexericaVoiceConfig } from './config/mexerica-voice'
+import { mexericaDirectSearchConfig, mexericaWebsearchConfig } from './config/mexerica-websearch'
+import { mexericaWhatsappConfig } from './config/mexerica-whatsapp'
+import { otelConfig } from './config/otel'
+import { platformConfig } from './config/platform'
+import { storageConfig } from './config/storage'
+import { voiceConfig } from './config/voice'
+import { webhooksConfig } from './config/webhooks'
+import { webrtcConfig } from './config/webrtc'
+
+const core = coreConfig()
+
+export const config = {
+  ...core,
+  botBridge: botBridgeConfig(core),
+  readBatchTest: readBatchConfig(core.nodeEnv),
+  ...platformConfig(),
+  ...messagingConfig(),
+  // Split across two modules purely for size: the cloud half is the federated
+  // credential machinery, the integrations half is the per-team SaaS keys.
+  byos: {
+    ...byosCloudConfig(),
+    ...byosIntegrationsConfig(),
+  },
+  otel: otelConfig(),
+  ...storageConfig(),
+  agent: agentConfig(),
+  claudeCodePreview: claudeCodePreviewConfig(),
+  dashboards: dashboardsConfig(),
+  box: boxConfig(),
+  voice: voiceConfig(),
+  meetings: meetingsConfig(),
+  mexericaAiGateway: mexericaAiGatewayConfig(),
+  mexericaBergaAutopilot: mexericaBergaAutopilotConfig(),
+  mexericaBergaFullAccess: bool('MEXERICA_BERGA_FULL_ACCESS', true),
+  mexericaBergaAlwaysLoaded: bool('MEXERICA_BERGA_ALWAYS_LOADED', true),
+  mexericaBergaOutcomes: bool('MEXERICA_BERGA_OUTCOMES', true),
+  mexericaBergaUntil: bool('MEXERICA_BERGA_UNTIL', true),
+  mexericaBotStorage: mexericaBotStorageConfig(),
+  mexericaChannelRouter: mexericaChannelRouterConfig(),
+  mexericaSkyberga: mexericaSkybergaConfig(),
+  mexericaComputerUse: mexericaComputerUseConfig(),
+  mexericaWebrtc: mexericaWebrtcConfig(),
+  mexericaDeviceApps: mexericaDeviceAppsConfig(),
+  mexericaAgentCorePrompt: bool('MEXERICA_AGENT_CORE_PROMPT', true),
+  mexericaOutsideContentNotes: bool('MEXERICA_OUTSIDE_CONTENT_NOTES', true),
+  mexericaTriggerEventValues: bool('MEXERICA_TRIGGER_EVENT_VALUES', true),
+  mexericaFollowUpEndNote: bool('MEXERICA_FOLLOW_UP_END_NOTE', true),
+  mexericaLeanToolsCodex: bool('MEXERICA_LEAN_TOOLS_CODEX', true),
+  mexericaEngineEnabled: bool('MEXERICA_ENGINE_ENABLED', false),
+  mexericaBotResourceMonitor: bool('MEXERICA_BOT_RESOURCE_MONITOR', true),
+  mexericaEngineImpossibl: bool('MEXERICA_ENGINE_IMPOSSIBL', true),
+  mexericaEngineConcentrate: bool('MEXERICA_ENGINE_CONCENTRATE', true),
+  mexericaGestao: mexericaGestaoConfig(),
+  ...mexericaMemoryConfig(),
+  mexericaMessageQueue: mexericaMessageQueueConfig(),
+  mexericaIdleWarmCompaction: mexericaIdleWarmCompactionEnabled(),
+  mexericaBotData: mexericaBotDataEnabled(),
+  mexericaUsageSpike: mexericaUsageSpikeEnabled(),
+  mexericaIdleMemoryMinutes: mexericaIdleMemoryMinutes(),
+  mexericaIdleHibernation: mexericaIdleHibernationEnabled(),
+  mexericaHeldMessages: mexericaHeldMessagesEnabled(),
+  mexericaLoops: mexericaLoopsEnabled(),
+  mexericaOfflineSend: mexericaOfflineSendEnabled(),
+  mexericaWorkflows: mexericaWorkflowsEnabled(),
+  mexericaWorkflowRepairs: mexericaWorkflowRepairsEnabled(),
+  mexericaProjectDeliverables: mexericaProjectDeliverablesEnabled(),
+  mexericaMcpCallAudit: mexericaMcpCallAuditConfig(),
+  mexericaExternalMcp: mexericaExternalMcpConfig(),
+  mexericaTurnUndo: mexericaTurnUndoEnabled(),
+  mexericaTurnPause: mexericaTurnPauseConfig(),
+  mexericaModelCatalog: mexericaModelCatalogEnabled(),
+  mexericaRewind: mexericaRewindEnabled(),
+  mexericaDeliverableComments: mexericaDeliverableCommentsEnabled(),
+  mexericaScheduledGate: mexericaScheduledGateConfig(),
+  mexericaGateReads: mexericaGateReadsConfig(),
+  mexericaScheduledChecks: mexericaScheduledChecksEnabled(),
+  mexericaOriginErasure: mexericaOriginErasureConfig(),
+  mexericaPersonalTasks: mexericaPersonalTasksConfig(),
+  mexericaPersonalNotes: mexericaPersonalNotesConfig(),
+  mexericaPersonalPeople: mexericaPersonalPeopleConfig(),
+  mexericaPublicBots: mexericaPublicBotsConfig(),
+  mexericaPrivateRooms: mexericaPrivateRoomsConfig(),
+  mexericaReservedBots: mexericaReservedBotsConfig(),
+  mexericaSharedTasks: mexericaSharedTasksConfig(),
+  mexericaOfficialMcp: mexericaOfficialMcpConfig(),
+  mexericaGoogleCalendar: mexericaGoogleCalendarConfig(),
+  mexericaVaultEntries: mexericaVaultEntriesConfig(),
+  mexericaDecisionFiles: mexericaDecisionFilesConfig(),
+  mexericaReactions: mexericaReactionsConfig(),
+  mexericaSearch: mexericaSearchConfig(),
+  mexericaXBot: mexericaXBotConfig(),
+  mexericaSupportTickets: mexericaSupportTicketsConfig(),
+  mexericaGmailReview: mexericaGmailReviewConfig(),
+  mexericaGithubAccountRules: mexericaGithubAccountRulesConfig(),
+  mexericaRuntimeReleases: mexericaRuntimeReleasesConfig(),
+  mexericaSkillPacks: mexericaSkillPacksConfig(),
+  mexericaCalendly: mexericaCalendlyConfig(),
+  mexericaOpenAIAsync: mexericaOpenAIAsyncConfig(),
+  mexericaSkillLinks: mexericaSkillLinksConfig(),
+  mexericaLinear: mexericaLinearConfig(),
+  mexericaBotPacks: mexericaBotPacksConfig(),
+  mexericaMail: mexericaMailConfig(),
+  mexericaPluginPlatform: mexericaPluginPlatformConfig(),
+  mexericaSkillsDiscover: mexericaSkillsDiscoverConfig(),
+  mexericaSkillApproval: mexericaSkillApprovalConfig(),
+  mexericaChatMaps: mexericaChatMapsConfig(),
+  mexericaMetering: mexericaMeteringConfig(),
+  mexericaTranscription: mexericaTranscriptionConfig(),
+  mexericaVoice: mexericaVoiceConfig(),
+  mexericaWebsearch: mexericaWebsearchConfig(),
+  mexericaResearch: mexericaResearchConfig(),
+  mexericaOutsideCheck: mexericaOutsideCheckConfig(),
+  mexericaImages: mexericaImagesConfig(),
+  mexericaDirectSearch: mexericaDirectSearchConfig(),
+  codingPlugins: {
+    // All teams with the credential key by default. Allow an incremental rollout and a per-provider kill switch.
+    teams: optionalList('MEXERICA_CODING_PLUGIN_TEAMS'),
+    disabled: optionalList('MEXERICA_CODING_PLUGIN_DISABLED'),
+  },
+  mexericaWhatsapp: mexericaWhatsappConfig(),
+  webhooks: webhooksConfig(),
+  webrtc: webrtcConfig(),
+}

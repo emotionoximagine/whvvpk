@@ -1,0 +1,313 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/* eslint-disable max-lines -- the origin's file (300 lines) plus the Mexerica pause gate */
+// Starts a session's next turn from its queue, in arrival order.
+
+import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
+import { isRuntimeRefusal } from '@/lib/claude-code-preview/runtime-refusal'
+import { conversationExecutionState } from '@/lib/claude-code-preview/session-execution-state'
+import { AppError } from '@/lib/errors'
+import { getTeamMembership } from '@/lib/identity'
+import { logEvent } from '@/lib/observability'
+import { recoverAbandonedComputerWait } from '@/mexerica/computer-wait/queries'
+import { recoverQueuedCardReplies } from '@/mexerica/decision-cards/chat-reply'
+import { isLateApprovalNotice } from '@/mexerica/decision-cards/store'
+import { recoverAbandoned } from '@/mexerica/queue-delivery/deliver'
+import { pauseGate } from '@/mexerica/turn-pause/admission'
+
+import { reportUndelivered, runTurn } from './conversation-turn'
+import { getConversationBySessionId } from './db'
+import { canReplyIn } from './devices/conversation-computer'
+import {
+  listPendingUserMessages,
+  queueHead,
+  runnableQueueWithEpochs,
+  takePendingUserMessages,
+} from './pending-queue'
+import {
+  queuedTurnSettled,
+  requeueTurnQueue,
+  retryOnRedisOutage,
+  retryQueuedTurn,
+  sessionReleased,
+  settleQueueEpochFailure,
+  waitingOutRefusal,
+} from './session-released'
+import { openSignInRequest, releaseWhenAskLapses } from './sign-in-request'
+import { withinOfflineGrace } from './turn-offline'
+import { turnRunner } from './turn-runner'
+
+import type { AgentConversation } from './db'
+import type { PendingUserMessage } from './pending-message-types'
+
+/**
+ * Whether this conversation may run its queue now; schedules a retry when it should wait.
+ * A status read without an answer is `detached` here and `disconnected` for chat admission
+ * (routes-chat-post.ts, admitQueueableChat). Keep those paths in step.
+ */
+async function ready(userId: string, sessionId: string, target: AgentConversation | null) {
+  if (await turnRunner.hasActiveAgentRunForSession(userId, sessionId)) return false
+  if (!target?.claudeCodePreview) return { detached: false }
+  const state = await conversationExecutionState(target)
+
+  if (state.schemaVersion === 2 && !state.actions?.send) {
+    retryQueuedTurn(userId, sessionId)
+
+    return false
+  }
+
+  return { detached: state.state === 'disconnected' }
+}
+
+/**
+ * The runtime did not answer, so a turn started now would fail. Its head waits for the
+ * runtime to reattach, as it does for an offline computer; after the same grace its
+ * senders are told. `waiting` when the head was not taken from the queue (a person's send).
+ */
+const requeueWaiting = (
+  target: AgentConversation,
+  rest: PendingUserMessage[],
+  head: PendingUserMessage,
+  waiting: boolean,
+  epoch?: number,
+) => requeueTurnQueue(target.userId, target.sessionId, rest, head, undefined, waiting, epoch)
+
+async function holdForReattach(
+  target: AgentConversation,
+  head: PendingUserMessage[],
+  waiting = false,
+  expectedEpoch?: number,
+) {
+  const [first, ...rest] = head
+
+  if (!first) return
+  if (waiting && (await recoverAbandonedComputerWait(target, first)) !== 'none') {
+    retryQueuedTurn(target.userId, target.sessionId)
+  } else if (withinOfflineGrace(first)) {
+    const held = { ...first, offlineSince: first.offlineSince ?? new Date().toISOString() }
+
+    await requeueWaiting(target, rest, held, waiting, expectedEpoch)
+  } else {
+    const told = waiting
+      ? await takePendingUserMessages(target.userId, target.sessionId, head)
+      : head
+
+    if (told.length === 0) return
+    await reportUndelivered(
+      { userId: target.userId, teamId: target.teamId, targetSessionId: target.sessionId },
+      told,
+      'was not sent: the computer running this agent did not reconnect.',
+      new AppError(409, 'runtime_offline', 'The computer running this agent did not reconnect.'),
+    )
+  }
+}
+
+/**
+ * A send never waits for a Box: the queue does, while it resumes in the background. True
+ * when the queue is to wait. A Box its team's plan will not start never comes back, so
+ * what waits on it fails now, with the plan's reason, a head at a time: the retry that
+ * follows meets the same refusal for whatever queued behind.
+ */
+async function waitForBox(
+  userId: string,
+  sessionId: string,
+  target: AgentConversation | null,
+  queue: PendingUserMessage[],
+): Promise<boolean> {
+  if (queue.length === 0) return false
+  try {
+    if (!(await wakeOfflineBox(target?.runtimeId))) return false
+  } catch (error) {
+    if (
+      !(error instanceof AppError) ||
+      (error.code !== 'box_vcpu_limit' && error.code !== 'box_unavailable')
+    )
+      throw error
+    const refused = await takePendingUserMessages(userId, sessionId, queueHead(queue, userId))
+
+    await reportUndelivered(
+      { userId, teamId: target?.teamId, targetSessionId: sessionId },
+      refused,
+      `did not run: ${error.message}`,
+      error,
+    )
+  }
+  retryQueuedTurn(userId, sessionId)
+
+  return true
+}
+
+/**
+ * Starts the next turn from the session queue. Called whenever the session is released, so
+ * whatever arrived first, a person's message or an agent's, runs next, and a message accepted
+ * for a turn that ended without reading it does not wait for one that may never come.
+ */
+export async function startQueuedTurn(
+  userId: string,
+  sessionId: string,
+  released = false,
+): Promise<void> {
+  const pending = await listPendingUserMessages(userId, sessionId)
+  const target = await getConversationBySessionId(sessionId)
+
+  await recoverQueuedCardReplies(target, pending)
+  // A paused turn keeps its queue for the person to decide, but for what it admits (MEP-1574).
+  const gate = await pauseGate(sessionId)
+  const waiting = queueHead(gate ? pending.filter(gate.admits) : pending, userId)
+
+  if (waitingOutRefusal(waiting[0], released) || (gate && !waiting.length)) return
+  const runtime = await ready(userId, sessionId, target)
+
+  if (!runtime) return
+  const release = await turnRunner.claimAgentRunForSession(userId, sessionId)
+
+  if (!release) {
+    await retryOnRedisOutage(userId, sessionId)
+
+    return
+  }
+  let handedOff = false
+
+  try {
+    await recoverAbandoned(userId, sessionId)
+    const { queue, epochs, blocked } = await runnableQueueWithEpochs(userId, sessionId)
+
+    if (epochs === null) {
+      await settleQueueEpochFailure(userId, sessionId, pending)
+
+      return
+    }
+    // Read again: the turn that held the session until now may have ended in a pause.
+    const paused = await pauseGate(sessionId)
+    const next = queueHead(paused ? queue.filter(paused.admits) : queue, userId)
+
+    if (paused && !next.length) return
+    const ask = next[0]?.chat ? openSignInRequest(target) : null
+
+    if (ask) {
+      releaseWhenAskLapses(`${userId}:${sessionId}`, ask, () => sessionReleased(userId, sessionId))
+    } else if (!(await waitForBox(userId, sessionId, target, queue))) {
+      const send = next[0]?.chat ? { ...next[0], chat: next[0].chat } : undefined
+      const epoch = send && epochs ? (epochs.get(send.id) ?? 0) : undefined
+
+      if (send && target?.teamId) {
+        if (runtime.detached) await holdForReattach(target, [send], true, epoch)
+        else handedOff = await launchChat(target, send, release, epoch)
+      } else {
+        const head = await takePendingUserMessages(userId, sessionId, next, 'forTurn')
+        const first = head[0]
+
+        if (!first) (blocked ? retryQueuedTurn : queuedTurnSettled)(userId, sessionId)
+        else if (!target?.teamId) {
+          logEvent('warn', 'agent.pending_messages.queued_turn_dropped', {
+            user_id: userId,
+            session_id: sessionId,
+            message_ids: head.map((message) => message.id),
+          })
+          await reportUndelivered(
+            { userId, targetSessionId: sessionId },
+            head,
+            'did not run: the thread no longer exists.',
+          )
+        } else if (runtime.detached) await holdForReattach(target, head)
+        else {
+          queuedTurnSettled(userId, sessionId)
+          await runTurn(
+            {
+              userId,
+              teamId: target.teamId,
+              targetSessionId: sessionId,
+              locale: target.metadata?.locale,
+            },
+            target,
+            first.source,
+            head,
+          )
+        }
+      }
+    }
+  } finally {
+    if (!handedOff) release()
+  }
+}
+
+// Timed out, too early, rate limited: each passes with time, however long it takes.
+const RETRYABLE_STATUS = new Set([408, 425, 429])
+
+/**
+ * A send that failed to start waits for another try when the failure can pass:
+ * a busy or rate-limited runtime. Anything else, other 409s included
+ * (an agent that is disabled or signed out, a declined computer), never will, so
+ * its sender is told instead of the queue being held behind it.
+ */
+const mayStartLater = (error: unknown) =>
+  isRuntimeRefusal(error) || (error instanceof AppError && RETRYABLE_STATUS.has(error.status))
+
+/**
+ * A server error or an offline computer usually passes within moments. It is retried
+ * only for the grace a reconnecting computer gets, as `runTurn` does; then the sender is told.
+ */
+const passesSoon = (error: unknown) =>
+  !(error instanceof AppError) || error.status >= 500 || error.code === 'runtime_offline'
+
+/** True once the turn holds the claim; a failure before that puts the message back. */
+async function launchChat(
+  target: AgentConversation,
+  item: Parameters<typeof turnRunner.launchQueuedChatTurn>[1],
+  release: () => void,
+  expectedEpoch?: number,
+): Promise<boolean> {
+  const actorUserId = item.actorUserId ?? target.userId
+  const fields = { user_id: target.userId, session_id: target.sessionId, message_id: item.id }
+  const scope = { userId: target.userId, teamId: target.teamId, targetSessionId: target.sessionId }
+
+  const member =
+    (actorUserId === target.userId && !isLateApprovalNotice(item)) ||
+    (Boolean(target.teamId) && (await getTeamMembership(actorUserId, target.teamId ?? '')) !== null)
+
+  if (!member || !(await canReplyIn(target, actorUserId))) {
+    logEvent('warn', 'agent.pending_messages.queued_dropped', { ...fields, reason: 'no_access' })
+    if (!(await takePendingUserMessages(target.userId, target.sessionId, [item])).length)
+      return false
+    await reportUndelivered(
+      scope,
+      [item],
+      'was not sent: its sender can no longer reply in this conversation or use its computer.',
+    )
+
+    return false
+  }
+  try {
+    await turnRunner.launchQueuedChatTurn(target, item, release)
+    queuedTurnSettled(target.userId, target.sessionId)
+
+    return true
+  } catch (error) {
+    logEvent('error', 'agent.pending_messages.queued_launch_failed', {
+      ...fields,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    const failing = passesSoon(error)
+    const code = error instanceof AppError ? error.code : undefined
+
+    if (failing ? withinOfflineGrace(item) : mayStartLater(error)) {
+      // Only an unbroken run of such tries counts toward the grace.
+      const offlineSince = failing ? (item.offlineSince ?? new Date().toISOString()) : undefined
+      const retry = { ...item, offlineSince }
+
+      await requeueWaiting(target, [], retry, true, expectedEpoch)
+    } else if (code === 'computer_wait_conflict_pending')
+      retryQueuedTurn(target.userId, target.sessionId)
+    else if ((await takePendingUserMessages(target.userId, target.sessionId, [item])).length) {
+      const reason =
+        error instanceof AppError && error.status < 500
+          ? error.message
+          : 'the server could not start it. Send it again.'
+
+      // Only a 4xx AppError's message is written for people; any other stays in the log above.
+      await reportUndelivered(scope, [item], `was not sent: ${reason}`)
+    } else if (code === 'computer_wait_closed') retryQueuedTurn(target.userId, target.sessionId)
+
+    return false
+  }
+}

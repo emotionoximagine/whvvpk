@@ -1,0 +1,7 @@
+# actionlint only knows GitHub's standard runner labels. Every other label a job in this
+# repo uses is declared here, so `actionlint .github/workflows/*.yml` lints clean, whether
+# run locally or by a review bot. Derived from the labels actually in use:
+#   rg -o "runs-on: .*|runner: .*" .github/workflows/*.yml
+self-hosted-runner:
+  labels:
+    - xcode-27

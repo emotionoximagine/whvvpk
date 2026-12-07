@@ -1,0 +1,136 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import type { CliTokenKind } from '@/lib/identity/cli-tokens'
+
+/*
+ * What each kind of CLI token, and an agent run, may not call. `requireAuth`
+ * asks `cliTokenDenied` on every request one of them makes.
+ */
+
+/**
+ * Both kinds, and agent runs too: minting credentials takes a real sign-in, so
+ * a leaked CLI token or a run's short-lived JWT cannot outlive its own
+ * revocation or expiry. That covers tokens, device-code approval
+ * and device join tokens (redeemed into an independent device credential).
+ */
+const SESSION_ONLY: [RegExp, RegExp][] = [
+  [/^POST$/, /^\/auth\/cli-tokens\/?$/],
+  [/./, /^\/auth\/legal-consent(\/|$)/],
+  [/./, /^\/auth\/sessions(\/|$)/],
+  [/./, /^\/auth\/mfa(\/|$)/],
+  [/./, /^\/auth\/device\/approve\/?$/],
+  [/^POST$/, /^\/agent\/devices\/join-tokens\/?$/],
+  // Agents post with channel_post, which wakes the others once at turn end; a token
+  // posting here would count as a person and wake every agent at once, itself too.
+  [/^POST$/, /^\/agent\/conversations\/[^/]+\/channel-messages\/?$/],
+  // A Gmail message the owner reviews is theirs to read and send, from their own sign-in (MEP-805).
+  [/./, /^\/agent\/conversations\/[^/]+\/gmail-reviews(\/|$)/],
+  // MCP elicitation responses and prompt reads require a live human session (MEP-897).
+  [/./, /^\/agent\/conversations\/[^/]+\/mcp-(elicitations|prompts)(\/|$)/],
+  // Probing a team MCP server during setup can decrypt stored headers; requires an interactive sign-in (MEP-885).
+  [/^POST$/, /^\/teams\/[^/]+\/mcp-servers\/probe\/?$/],
+  // A person's own calendars, reads included: Bots reach them only through their 1:1 tools (MEP-1073).
+  [/./, /^\/teams\/[^/]+\/google-calendar(\/|$)/],
+]
+
+/**
+ * Bots (agent tokens) and tasks (agent runs) act as their user, but never on
+ * the user's account, their tokens, their computers, the team's agents, team
+ * membership or billing. Other teams are refused by `token-team-scope`, not here.
+ */
+const AGENT_DENIED: [RegExp, RegExp][] = [
+  [/./, /^\/auth\/cli-tokens(\/|$)/],
+  [/./, /^\/auth\/account-deletion/],
+  [/^(PUT|PATCH|DELETE)$/, /^\/auth\/(me|ai-consent)(\/|$)/],
+  [/./, /^\/push\//],
+  [/./, /^\/agent\/devices(\/|$)/],
+  // Restarting a computer's Nuphos Desktop ends every agent on it: its person only.
+  [/./, /^\/teams\/[^/]+\/computers(\/|$)/],
+  [/./, /^\/invitations(\/|$)/],
+  [/./, /^\/personal-credentials(\/|$)/],
+  [/^POST$/, /^\/teams\/?$/],
+  [/^POST$/, /^\/teams\/discoverable\//],
+  [/^(PUT|PATCH|DELETE)$/, /^\/teams\/[^/]+\/?$/],
+  [/^(PUT|PATCH|DELETE)$/, /^\/teams\/[^/]+\/(agent-runtime|allowed-email-domains)\/?$/],
+  // Every write to the team's agents and the user's agent fallback, except a
+  // runtime's files, login and sign-in requests. A new write route is denied
+  // until it is listed in the exception.
+  [
+    /^(POST|PUT|PATCH|DELETE)$/,
+    /^\/teams\/[^/]+\/(runtime-fallback|(agent|claude-code|codex)-runtimes(?!\/[^/]+\/(files|login|sign-in-requests)(\/|$)))(\/|$)/,
+  ],
+  [/^(POST|PUT|PATCH|DELETE)$/, /^\/teams\/[^/]+\/(members|invitations)(\/|$)/],
+  [/./, /^\/teams\/[^/]+\/(leave|billing|transfer-ownership)(\/|$)/],
+  // A question card is the person's to answer: what they choose there is their say-so.
+  [/^POST$/, /^\/agent\/conversations\/[^/]+\/decisions\/[^/]+\/(answer|resolve|explain)\/?$/],
+  // So are a tool call's approval, a conversation's Full Access and credentials, and
+  // importing Bots, which start in Full Access.
+  [/^POST$/, /^\/agent\/conversations\/[^/]+\/tool-approvals\/[^/]+(\/explain)?\/?$/],
+  [/^PUT$/, /^\/agent\/auto-mode\/bypass\/?$/],
+  [/^PATCH$/, /^\/agent\/conversations\/[^/]+\/credentials\/?$/],
+  // A Bot's face and standing instructions are its person's to change here; the Bot changes
+  // them in the chat. Its name is refused on the title route, which Tasks share (MEP-1834).
+  [/^(PUT|PATCH|DELETE)$/, /^\/agent\/conversations\/[^/]+\/avatar(\/|$)/],
+  [/^PATCH$/, /^\/agent\/conversations\/[^/]+\/instructions\/?$/],
+  // Who else reads a conversation, or may bring in or talk to a Bot, is the person's to say:
+  // it can come with use of their computer, and it outlives the token. A Bot invites with
+  // `channel_invite`, on its owner's word.
+  [/^(POST|DELETE)$/, /^\/agent\/conversations\/[^/]+\/participants(\/|$)/],
+  [/^PATCH$/, /^\/agent\/conversations\/[^/]+\/(access|visibility)\/?$/],
+  [/^POST$/, /^\/agent\/conversations\/[^/]+\/agents\/?$/],
+  [/^POST$/, /^(\/teams\/[^/]+)?\/slack\/mappings\/[^/]+\/[^/]+\/bots\/?$/],
+  // A linked chat account speaks as the person and approves for them, so they link their own.
+  // Installing Slack or Discord links whoever authorizes it.
+  [/^(PUT|DELETE)$/, /^\/(slack|lark)\/user-mappings(\/|$)/],
+  [/^POST$/, /^\/lark\/pair-code\/?$/],
+  [/^POST$/, /^\/teams\/[^/]+\/(slack|discord)-installations\/start-(oauth|link)\/?$/],
+  // A linked PR's review watch caps the Bot's own automatic fixes: the person's switch.
+  [/^PATCH$/, /^\/agent\/conversations\/[^/]+\/resources\/[^/]+\/watch\/?$/],
+  [/^POST$/, /^\/agent\/bot-imports\/(preview|[^/]+\/apply)\/?$/],
+  // The vault's devices and items: an agent could enroll and approve its own key, or delete
+  // or overwrite what only the person's devices can open. Reading returns ciphertext only.
+  [/^(POST|PUT|PATCH|DELETE)$/, /^\/vault\/(devices|items)(\/|$)/],
+  // Typed Vault entries are the person's alone, reads included (MEP-561).
+  [/./, /^\/mexerica-vault\/(entries|files|password)(\/|$)/],
+  // Recent session history belongs to the signed-in person, never to bots or runs (MEP-886).
+  [/./, /^\/agent\/session-recents(\/|$)/],
+]
+
+/**
+ * Agent runs only. An agent token reacts as its agent; a run has no name of
+ * its own there and would react as its person, so it reacts with
+ * `message_react`, which names the agent.
+ */
+const RUN_DENIED: [RegExp, RegExp][] = [
+  [/./, /^\/agent\/conversations\/[^/]+\/messages\/[^/]+\/reactions(\/|$)/],
+]
+
+/** All a Bot's token may do: read and post in a channel (its Bot's: `routes-channels-bot`). */
+const BOT_ONLY = /^\/agent\/conversations\/[^/]+\/channel-messages\/?$/
+
+/** Why this CLI token or agent run may not make this request, or null when it may. */
+export function cliTokenDenied(
+  cliToken: { kind: CliTokenKind | 'run'; botSessionId?: string },
+  method: string,
+  path: string,
+): string | null {
+  const hit = (rules: [RegExp, RegExp][]) => rules.some(([m, p]) => m.test(method) && p.test(path))
+
+  // Its posts wake the channel as its Bot's do, not as a person's (see SESSION_ONLY).
+  if (cliToken.botSessionId) {
+    return /^(GET|POST)$/.test(method) && BOT_ONLY.test(path)
+      ? null
+      : 'A Bot token can only read and post in its Bot’s channels.'
+  }
+
+  if (hit(SESSION_ONLY))
+    return 'Sign in on your Mexerica server to do this; a CLI token or agent run cannot.'
+  if (cliToken.kind !== 'personal' && hit(AGENT_DENIED)) {
+    return 'A bot or job cannot manage the account, its tokens, computers, agents, vault, team membership, billing, linked chat accounts, a Bot’s face and instructions or who a conversation is shared with, or answer its person’s questions, tool approvals and credential choices.'
+  }
+  if (cliToken.kind === 'run' && hit(RUN_DENIED)) {
+    return 'A task reacts with message_react, as itself.'
+  }
+
+  return null
+}

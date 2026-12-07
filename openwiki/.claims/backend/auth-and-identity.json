@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:196bfba363b81d93e180f8789d247c3992cd12a2a9ae6473691ce0b886bfcbbf",
+  "claims": [
+    {
+      "id": "claim_9fab3849569446589d00c31317f4c904",
+      "statement": "requireAuth checks bearer credentials, the per-route limits on CLI and agent-run credentials, the step-up policy, and AI consent before setting the user and token details on the request context. Registering or editing a team MCP server requires a human session.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/middleware/auth/core.ts",
+          "version": "repo-file-v1:sha256:a4ca777ac1a2156df6f6a017200016c0303436af406d791a935134ebcbf58845"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd6cc815a6c84fd1a23f9bc154c4e95f",
+      "statement": "Sign-in sessions are opaque `nus_` tokens stored only as a SHA-256 hash, one row per sign-in, lapsing after 14 days idle or 30 days absolute, and ending immediately on sign-out because the row is deleted.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/sessions.ts",
+          "version": "repo-file-v1:sha256:41642025fe8414e913e993a76a8f70ea7788753f44ad254936e409efc5542df8"
+        }
+      ]
+    },
+    {
+      "id": "claim_93171f3b865948489df975fa9e7d3a92",
+      "statement": "CLI tokens (`nup_`) come in `personal` and `agent` kinds; personal tokens cannot mint agent tokens or approve device codes, agent tokens act for their user inside one team and cannot manage tokens, account, membership or billing; only a hash of the secret is stored.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/cli-tokens.ts",
+          "version": "repo-file-v1:sha256:0473f0352da29e8357d09bf268ed7473d7ce8e92908ada55ee55de27f8792a5c"
+        }
+      ]
+    },
+    {
+      "id": "claim_23f9848b7a72430689c488009fa468e4",
+      "statement": "Agent-run tokens are HS256 JWTs with audience `nuphos`, signed with the configured JWT secret, with a TTL of at most 24 hours; they are never issued to sign-ins.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/token.ts#L18-L86",
+          "version": "repo-lines-v1:sha256:98c70fe20c0178d1c1ccf11d14e7f370c7436f23f5d8d63cf71e068a32a8ac77:eyJzZWxlY3RlZExpbmVDb3VudCI6NjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjNzZkODg3NDcwMGNmOGE3MmM2NDcyZGJmY2U5ZmQ2YTUxMTMzNDEzNjA1ZGEzNzdiYWJlZjNjOGE2MzZlMjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNlNzU5YjU2YzgzMTYzYmQxOGMwZDMzODc4MWVhMGNkZDFjMjZmYWY5MmZlNGYyOWIzODk4MWQ3ZjAxYTE3NTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA2ZjVlZTQ1MTY5MTdiZGYwZmVlMjUyNTZiMTE4YjRkNDllZTgzMzZiYTc0Y2NmNTc4ZDU1YTc0Njk0NmZmN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b95b54bd29cc4e209b9a7492c6087e75",
+      "statement": "authenticateToken checks a live session first, then a run JWT, and loads the user relative to the credential's issue time; JWT-authenticated requests are flagged as agent runs.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/auth.ts",
+          "version": "repo-file-v1:sha256:3fae4a60a5c9ee1b9b7e824a3779b445dd99892a8103a88dcb80d9fdb3ea82d4"
+        }
+      ]
+    },
+    {
+      "id": "claim_e98ebb9271c04c54a99f8191639b5aed",
+      "statement": "For team MCP registration and edits, MFA uses the existing 10-minute verification window and reauth_required MFA response. A human session without MFA follows the existing connector policy and receives no additional challenge; CLI and agent-run tokens may not register or edit.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/step-up.ts",
+          "version": "repo-file-v1:sha256:fa225ccf161b4e9f517d5027a1115fadfff1aff3df02c688db900d29161b0ee0"
+        },
+        {
+          "resource": "repo://apps/backend/src/middleware/auth/core.ts",
+          "version": "repo-file-v1:sha256:a4ca777ac1a2156df6f6a017200016c0303436af406d791a935134ebcbf58845"
+        },
+        {
+          "resource": "repo://apps/backend/src/routes/team-mcp-step-up.test.ts",
+          "version": "repo-file-v1:sha256:5a75e5cdb016323a0a8f14c4593b5815e570749dc1eb03a3890dac11c65adb62"
+        }
+      ]
+    },
+    {
+      "id": "claim_538e5fff364a4db489306b19c3ca9555",
+      "statement": "Terminal sign-in follows RFC 8628 device flow: the terminal polls with a secret device code while a signed-in person types the short user code to approve it as themselves or as a named agent, after which a CLI token is minted; the routes are /auth/device, /auth/device/token and /auth/device/approve.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/device-login.ts#L12-L24",
+          "version": "repo-lines-v1:sha256:73388d091ad6c05937707ae0bcd5efd0a88b3d898a06a4c596da53ff6e2f58d1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3MmE0MjkzODJiMmUxNDcxOGUwZTM3YjA1NzBhOGExNzAyOTkxZmNkODQ5OGNkODQwNjBhOGJmNGYwNTAxN2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA3M2MyODE2ODdkMzE3Zjc5OTYwOThmNDAwYWY0ZTk3Njc5OTUxYmMxZTQ5YjAxYTU0ZDA0Y2Y3NDcwODZhNmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkOTI1MzllZWMyZGMwZjA0MTMxZDQ0ODkwYzMwYTk1MGI4YzkwMWM5NDBhMDk2Y2I0NDQ4YjIwZGFjNzQyMjYifQ"
+        },
+        {
+          "resource": "repo://apps/backend/src/routes/cli-auth.ts",
+          "version": "repo-file-v1:sha256:a183cc5f13303cafdc76a7ea6b1598b7d3ebb85a0c84f296a8c168867cb552c5"
+        }
+      ]
+    },
+    {
+      "id": "claim_738e9739837046ef953660f6ea0b8f15",
+      "statement": "Team roles are ADMINISTRATOR, EDITOR and VIEWER; requireTeamMember loads membership for the :teamId param and requireTeamRole admits only listed roles, exposing them for a route-table test.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/types.ts#L15-L15",
+          "version": "repo-lines-v1:sha256:66d38cca4a3b4bc3f35e4417242f70bb2fa27a32c59fdb72c5f280d311130646:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkMzhjY2E0YTNiNGJjM2YzNWU0NDE3MjQyZjcwYmIyZmEyN2EzMmM1OWZkYjcyYzVmMjgwZDMxMTEzMDY0NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkMzhjY2E0YTNiNGJjM2YzNWU0NDE3MjQyZjcwYmIyZmEyN2EzMmM1OWZkYjcyYzVmMjgwZDMxMTEzMDY0NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTNkODNkMWJkY2E1MjNkYmU0NWViMTE4NjA2NDM0Nzg0OGFhMDgyYTFhYjVhYTdhMDM3NTc0MDY0NmVjOWZmNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDZkMTBjMjliZWUzMTVkZWQ0NjhkOWUxYjVhYzRlOWJmNDY0ZDE0MTYyZmYxNDE2ODc0ZWQ0ZjFkNTI1YjU5ZiJ9"
+        },
+        {
+          "resource": "repo://apps/backend/src/middleware/auth/core.ts#L118-L159",
+          "version": "repo-lines-v1:sha256:53df5c72ab5b8672f8d8a4c2b0d42125e900b72fc7dcb86f2342599a875933a7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0OTRlZWZlZmFlYWM4YWFlYTAxYzhjNTNlMzUyN2E3OGU0MDE1YzNlNzk5ZDUxMzg3OTZlNWJjYzkxODM4NWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlMmNmODNmMjU1NDIwODc3NTQ2MDAwZTdiOGQwODY2Y2ZkZjhiYWI4ODBjYWM5M2M0NjY1Y2EwZTUxNTRiYWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyOWYzYzM0ZDk2NWFkNTVhYTQxNWQyYTI4NGMwMTZjNGRlZDNjMmZhZjNlYzdjOWE3NDNhODcwYzE1ZDhmMTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_adcd0a95d7ae4fbf92c397a5953f534f",
+      "statement": "MFA routes support TOTP setup and confirmation, recovery codes, passkeys, re-authentication and second-factor verification at sign-in, with factor changes requiring a recent verification.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/routes/auth-mfa.ts#L49-L120",
+          "version": "repo-lines-v1:sha256:5c64bd0b6ccd707152a634d115cccc30a47155ec8db6e48ba14a899c62506154:eyJzZWxlY3RlZExpbmVDb3VudCI6NzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3NmFjOGIxNGFkMDUzZDdhZmJiN2U0ZTU5YWU1OTY4NWRjMTEyOWZkZjBlZjRhOTA1NTM2YmIwYmExN2Y3YmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2MzRiZjg3Y2E1N2ExYjg0YTk2OTcwOGI5ODJmZTkyM2E4MDg2MDNlZDQ4ODBiYTZiNTM4ZTYzZTY1NmZiM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVmZTQ3NGIxN2IyN2MzNTExNTE2YzIyZjliZWIyOTBhYWRkZTcxMmM4NGQ3ZmVhOWRmNTJjOGVmMWI1Mjg3OGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE2OTExMjc1N2E5NDNmZjY5ZmNkNGVjOGY2NDRlOWZkZTRkYzhjZjE1NDY0MmRhNjQxNzM0YzljYWIwMzBkMzUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b9f8176060028bb9ec1db73ced99f87",
+      "statement": "The availability of MFA enrollment depends on server storage support. The authenticator issuer uses the product brand.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/mfa.ts",
+          "version": "repo-file-v1:sha256:bb3c4b6bf7d38cf9c68a8b8fa4047cb0fc92cba28b10f07db08c27609e194142"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/identity/mfa-codes.ts",
+          "version": "repo-file-v1:sha256:3f7cadef8833272ab5966e08f52b6f312bafcee1c0489d9a64964778fa0451f7"
+        }
+      ]
+    },
+    {
+      "id": "claim_11cc9057b96c3c27459470540b13af1b",
+      "statement": "Desktop and mobile clients allow missing MFA availability for older servers, but disable enrollment on explicit unavailability or a storage refusal.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/views/settings/twoFactorAvailability.test.ts",
+          "version": "repo-file-v1:sha256:c3ae853dc73be5d764854f4c15e6daf5156700a7dfc94d6d8124addf30fd23d2"
+        },
+        {
+          "resource": "repo://apps/ios/tests/MexericaTwoFactorAvailabilityTests.swift",
+          "version": "repo-file-v1:sha256:06c0331ec7bf5abf15a0b9eeb4aa989e780b656115702f6aa0d79818be048fb9"
+        },
+        {
+          "resource": "repo://apps/android/app/src/test/java/ai/nuphos/android/data/TwoFactorApiTest.kt",
+          "version": "repo-file-v1:sha256:a5d1e501abe467c3241d421909518559a12ec6f41d2b94abc33ba0e848922053"
+        }
+      ]
+    },
+    {
+      "id": "claim_c139c58d8bf3fb1c3ffba1962a37d43d",
+      "statement": "An authenticator image is included only for a configured HTTPS icon; self-hosted defaults omit it.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/mfa-codes.ts",
+          "version": "repo-file-v1:sha256:3f7cadef8833272ab5966e08f52b6f312bafcee1c0489d9a64964778fa0451f7"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/identity/mfa.test.ts",
+          "version": "repo-file-v1:sha256:17c33ad9914a266ecb222cc94955973695afeb1cdd752d697af826028f303cec"
+        },
+        {
+          "resource": "repo://apps/backend/src/config/core.ts",
+          "version": "repo-file-v1:sha256:7476411cd9f1860ab044072614ad9193cee9b7616ff3a4ed16d06e8061fa1502"
+        }
+      ]
+    },
+    {
+      "id": "claim_ced2e8dccec721a79df386f2fe815b62",
+      "statement": "Team invitations and joining are checked against team-wide rooms with private plugin Bots. Team owner notifications are limited to one a day.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/routes/teams/invitations.ts",
+          "version": "repo-file-v1:sha256:730d6347d44eb25b3fd6d87cc4f58cacc3177a43380b93a18423ebe8952687ad"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/identity/teams.ts",
+          "version": "repo-file-v1:sha256:1bfa7386e1e7d9953dfe2ddfb499c46e491baaa1d61a2674e642137fc2c58bc1"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/plugins/private-bots.mongo.test.ts",
+          "version": "repo-file-v1:sha256:f9193ce624ed121ce6f9f4f8d40ec8e855a4454537dbaec3dfefb81cfaa0bb5a"
+        }
+      ]
+    },
+    {
+      "id": "claim_2ee76601bf89eaf6946650506bdb38b4",
+      "statement": "Desktop displays a role capability list verified against backend route and handler restrictions, including database queries, credential use and membership management.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/types/team-role-capabilities.ts",
+          "version": "repo-file-v1:sha256:1469e57b3912a1e9780d17a1d738864352776f75c3c87ce7f77a2b57146a8db6"
+        },
+        {
+          "resource": "repo://apps/desktop/src/views/members/memberRows.test.ts",
+          "version": "repo-file-v1:sha256:c0334980377906f178c966cc0236c33db63436ed5e9e1a8de621233ce0144b36"
+        },
+        {
+          "resource": "repo://apps/backend/src/routes/team-role-capabilities.test.ts",
+          "version": "repo-file-v1:sha256:8226a65baa9ee24e3c721c4f78e9df73b44058dd214afbfa75414a7fb93ffcc3"
+        }
+      ]
+    },
+    {
+      "id": "claim_45624c72b16c2ec7ccd8fc7ba14dc24d",
+      "statement": "Password sign-in maintains a local request limit during a Redis outage and resumes shared counting after recovery.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/password.ts",
+          "version": "repo-file-v1:sha256:b80000a0b460614cefb1942fc81b16469e539c62f3b2b1dd38847f89cb0ff429"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/identity/password.test.ts",
+          "version": "repo-file-v1:sha256:f4d8b063040d251b8c743e661f2800c3ab0ea01495b1e145e247b7f3ab686c83"
+        },
+        {
+          "resource": "repo://apps/backend/src/lib/download-handoff-rate-limit.ts",
+          "version": "repo-file-v1:sha256:5e1ae11bb54ec989d01c5e444aadec7286a48854d4b19ce1eea1121f33128763"
+        }
+      ]
+    },
+    {
+      "id": "claim_1b82ed4802c21e57b29d65a33f10ba9d",
+      "statement": "requireAuth checks bearer credentials, the per-route limits on CLI and agent-run credentials, the step-up policy, and AI consent before setting the user and token details on the request context. Registering or editing a team MCP server requires a human session.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/middleware/auth/core.ts",
+          "version": "repo-file-v1:sha256:a4ca777ac1a2156df6f6a017200016c0303436af406d791a935134ebcbf58845"
+        }
+      ]
+    },
+    {
+      "id": "claim_42b1773a12a0097472283ecf4143222a",
+      "statement": "For team MCP registration and edits, MFA uses the existing 10-minute verification window and reauth_required MFA response. A human session without MFA follows the existing connector policy and receives no additional challenge; CLI and agent-run tokens may not register or edit.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/step-up.ts",
+          "version": "repo-file-v1:sha256:fa225ccf161b4e9f517d5027a1115fadfff1aff3df02c688db900d29161b0ee0"
+        },
+        {
+          "resource": "repo://apps/backend/src/middleware/auth/core.ts",
+          "version": "repo-file-v1:sha256:a4ca777ac1a2156df6f6a017200016c0303436af406d791a935134ebcbf58845"
+        },
+        {
+          "resource": "repo://apps/backend/src/routes/team-mcp-step-up.test.ts",
+          "version": "repo-file-v1:sha256:5a75e5cdb016323a0a8f14c4593b5815e570749dc1eb03a3890dac11c65adb62"
+        }
+      ]
+    },
+    {
+      "id": "claim_1e2b9294dcda61beb78d03dfc6e77e19",
+      "statement": "Team roles are ADMINISTRATOR, EDITOR and VIEWER; requireTeamMember loads membership for the :teamId param and requireTeamRole admits only listed roles, exposing them for a route-table test.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/lib/identity/types.ts#L15-L15",
+          "version": "repo-lines-v1:sha256:66d38cca4a3b4bc3f35e4417242f70bb2fa27a32c59fdb72c5f280d311130646:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkMzhjY2E0YTNiNGJjM2YzNWU0NDE3MjQyZjcwYmIyZmEyN2EzMmM1OWZkYjcyYzVmMjgwZDMxMTEzMDY0NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjZkMzhjY2E0YTNiNGJjM2YzNWU0NDE3MjQyZjcwYmIyZmEyN2EzMmM1OWZkYjcyYzVmMjgwZDMxMTEzMDY0NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTNkODNkMWJkY2E1MjNkYmU0NWViMTE4NjA2NDM0Nzg0OGFhMDgyYTFhYjVhYTdhMDM3NTc0MDY0NmVjOWZmNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDZkMTBjMjliZWUzMTVkZWQ0NjhkOWUxYjVhYzRlOWJmNDY0ZDE0MTYyZmYxNDE2ODc0ZWQ0ZjFkNTI1YjU5ZiJ9"
+        },
+        {
+          "resource": "repo://apps/backend/src/middleware/auth/core.ts#L118-L159",
+          "version": "repo-lines-v1:sha256:53df5c72ab5b8672f8d8a4c2b0d42125e900b72fc7dcb86f2342599a875933a7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0OTRlZWZlZmFlYWM4YWFlYTAxYzhjNTNlMzUyN2E3OGU0MDE1YzNlNzk5ZDUxMzg3OTZlNWJjYzkxODM4NWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlMmNmODNmMjU1NDIwODc3NTQ2MDAwZTdiOGQwODY2Y2ZkZjhiYWI4ODBjYWM5M2M0NjY1Y2EwZTUxNTRiYWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyOWYzYzM0ZDk2NWFkNTVhYTQxNWQyYTI4NGMwMTZjNGRlZDNjMmZhZjNlYzdjOWE3NDNhODcwYzE1ZDhmMTYifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-16T14:23:19.709Z"
+  }
+}

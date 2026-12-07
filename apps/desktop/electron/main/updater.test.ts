@@ -1,0 +1,434 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { before, beforeEach, mock, test } from 'node:test'
+
+import type * as UpdaterModule from './updater.ts'
+
+const userData = mkdtempSync(join(tmpdir(), 'updater-test-'))
+const restartFile = join(userData, 'update-restart.json')
+/** Electron's autoUpdater, which is Squirrel.Mac on macOS. */
+const squirrel = new EventEmitter()
+/** The version of the app that is running. */
+let cloud = true
+let running = '0.113.0'
+
+/** electron-updater as far as the app uses it. Like the real one, a check with
+ * autoDownload on also downloads, and on macOS every finished download goes to
+ * Squirrel.Mac, which stages it a moment later. */
+class FakeUpdater extends EventEmitter {
+  autoDownload = true
+  autoInstallOnAppQuit = false
+  channel: string | null = null
+  allowPrerelease = false
+  allowDowngrade = false
+  published = '0.113.1'
+  checkFails = false
+  checkFailure = 'net::ERR_INTERNET_DISCONNECTED'
+  stagingFails = false
+  log: string[] = []
+
+  async checkForUpdates() {
+    this.log.push('check')
+    this.emit('checking-for-update')
+    await new Promise((resolve) => setImmediate(resolve))
+    if (this.checkFails) {
+      const error = new Error(this.checkFailure)
+
+      this.emit('error', error)
+      throw error
+    }
+    const updateInfo = { version: this.published }
+    const isUpdateAvailable = this.published.localeCompare(running, 'en', { numeric: true }) > 0
+
+    this.emit(isUpdateAvailable ? 'update-available' : 'update-not-available', updateInfo)
+
+    return {
+      isUpdateAvailable,
+      updateInfo,
+      downloadPromise: isUpdateAvailable && this.autoDownload ? this.downloadUpdate() : null,
+    }
+  }
+
+  async downloadUpdate() {
+    const version = this.published
+
+    this.log.push(`download ${version}`)
+    await new Promise((resolve) => setImmediate(resolve))
+    this.emit('update-downloaded', { version })
+    setImmediate(() => {
+      if (this.stagingFails) {
+        this.log.push(`squirrel failed ${version}`)
+        squirrel.emit('error', new Error('Squirrel.Mac could not stage the update'))
+
+        return
+      }
+      this.log.push(`squirrel staged ${version}`)
+      squirrel.emit('update-downloaded')
+    })
+
+    return []
+  }
+
+  quitAndInstall() {
+    this.log.push('quit')
+  }
+}
+
+let fake: FakeUpdater
+let updater: typeof UpdaterModule
+let loads = 0
+const readSignedUpdateFeedMock = mock.fn()
+const startAutoInstallMock = mock.fn()
+
+before(() => {
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  Object.defineProperty(process, 'arch', { value: 'arm64' })
+  mock.module('electron', {
+    namedExports: {
+      app: { getVersion: () => running, getPath: () => userData },
+      autoUpdater: squirrel,
+      // Every state the app shows goes into the log, in order with the update work.
+      BrowserWindow: {
+        getAllWindows: () => [
+          {
+            webContents: {
+              send: (_channel: string, state: { kind: string }) =>
+                fake.log.push(`show ${state.kind}`),
+            },
+          },
+        ],
+      },
+    },
+  })
+  mock.module('electron-updater', {
+    defaultExport: {
+      get autoUpdater() {
+        return fake
+      },
+    },
+  })
+  mock.module('../mexerica/default-server.ts', { namedExports: { onDefaultServer: () => cloud } })
+  mock.module('../mexerica/signed-update-feed.ts', {
+    namedExports: {
+      readSignedUpdateFeed: readSignedUpdateFeedMock,
+      unsignedFeed: (err: Error) => err.message.includes('not signed'),
+    },
+  })
+  // A build that has a release feed; the shipped switch is covered in mexerica/release-channel.test.ts.
+  mock.module('../mexerica/release-channel.ts', { namedExports: { UPDATES_ENABLED: true } })
+  mock.module('../analytics.ts', {
+    namedExports: { captureMain: mock.fn(), captureMainException: mock.fn() },
+  })
+  mock.module('./window-session.ts', { namedExports: { markAppQuitting: mock.fn() } })
+  // The idle restart polls powerMonitor once a minute; these tests restart by hand.
+  mock.module('./auto-update-electron.ts', {
+    namedExports: { startAutoInstall: startAutoInstallMock },
+  })
+})
+
+beforeEach(() => {
+  cloud = true
+  running = '0.113.0'
+  rmSync(restartFile, { force: true })
+})
+
+/** A fresh app launch: a new updater module, its events wired, one poll run. */
+async function launch() {
+  fake = new FakeUpdater()
+  squirrel.removeAllListeners()
+  // Squirrel errors also reach electron-updater, as MacUpdater forwards them.
+  squirrel.on('error', (error: Error) => fake.emit('error', error))
+  loads += 1
+  updater = (await import(`./updater.ts?launch=${String(loads)}`)) as typeof updater
+  await updater.initAutoUpdaterEvents()
+  updater.checkForUpdates()
+  await settle()
+}
+
+async function settle() {
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve))
+}
+
+async function launchWithReadyUpdate() {
+  await launch()
+  assert.partialDeepStrictEqual(updater.getUpdaterState(), { kind: 'ready', version: '0.113.1' })
+  fake.log = []
+}
+
+const recordedRestart = () =>
+  (JSON.parse(readFileSync(restartFile, 'utf8')) as { version: string }).version
+
+test('a packaged smoke does not initialize, poll, download or install updates', async () => {
+  const previousE2E = process.env.NUPHOS_E2E
+  const previousSmokeHome = process.env.MEXERICA_SMOKE_HOME
+  const feedCalls = readSignedUpdateFeedMock.mock.callCount()
+  const autoInstallCalls = startAutoInstallMock.mock.callCount()
+
+  process.env.NUPHOS_E2E = '1'
+  process.env.MEXERICA_SMOKE_HOME = userData
+  fake = new FakeUpdater()
+  try {
+    const launchPath = './updater.ts?packaged-smoke'
+    const smokeUpdater = (await import(launchPath)) as typeof updater
+
+    try {
+      await smokeUpdater.initAutoUpdaterEvents()
+      smokeUpdater.startUpdatePolling()
+      smokeUpdater.checkForUpdates()
+      await settle()
+      smokeUpdater.installUpdate()
+      assert.equal(readSignedUpdateFeedMock.mock.callCount(), feedCalls)
+      assert.equal(startAutoInstallMock.mock.callCount(), autoInstallCalls)
+      assert.equal(fake.autoInstallOnAppQuit, false)
+      assert.deepEqual(fake.log, [])
+      assert.deepEqual(smokeUpdater.getUpdaterState(), { kind: 'idle' })
+      assert.equal(existsSync(restartFile), false)
+    } finally {
+      smokeUpdater.stopUpdatePolling()
+    }
+  } finally {
+    if (previousE2E === undefined) delete process.env.NUPHOS_E2E
+    else process.env.NUPHOS_E2E = previousE2E
+    if (previousSmokeHome === undefined) delete process.env.MEXERICA_SMOKE_HOME
+    else process.env.MEXERICA_SMOKE_HOME = previousSmokeHome
+  }
+})
+
+test('an update is offered only once Squirrel.Mac has staged it', async () => {
+  await launch()
+
+  assert.deepEqual(fake.log, [
+    'show checking',
+    'check',
+    'show downloading',
+    'download 0.113.1',
+    'squirrel staged 0.113.1',
+    'show ready',
+  ])
+})
+
+test('restart with no check, download or Squirrel staging in flight', async () => {
+  await launchWithReadyUpdate()
+  updater.installUpdate()
+
+  assert.deepEqual(fake.log, ['quit'])
+  assert.equal(recordedRestart(), '0.113.1')
+})
+
+test('a check while an update is ready, with nothing newer, leaves it on offer', async () => {
+  await launchWithReadyUpdate()
+  updater.checkForUpdates()
+  await settle()
+
+  assert.deepEqual(fake.log, ['check'])
+  assert.equal(updater.getUpdaterState().kind, 'ready')
+})
+
+test('a failed check while an update is ready leaves it on offer', async () => {
+  await launchWithReadyUpdate()
+  fake.checkFails = true
+  updater.checkForUpdates()
+  await settle()
+
+  assert.equal(updater.getUpdaterState().kind, 'ready')
+})
+
+test('a feed without a valid signature updates nothing and points to the site', async () => {
+  running = '0.113.1'
+  await launch()
+  fake.checkFails = true
+  updater.checkForUpdates()
+  await settle()
+
+  assert.deepEqual(updater.getUpdaterState(), {
+    kind: 'error',
+    installerUrl: null,
+    reason: 'offline',
+    detail: 'net::ERR_INTERNET_DISCONNECTED',
+  })
+
+  fake.checkFailure = 'The update feed /desktop/stable/latest-mac.yml is not signed'
+  fake.log = []
+  updater.checkForUpdates()
+  await settle()
+
+  assert.deepEqual(updater.getUpdaterState(), {
+    kind: 'error',
+    installerUrl: 'https://www.mexerica.app',
+    reason: 'feed',
+    detail: 'The update feed /desktop/stable/latest-mac.yml is not signed',
+  })
+  assert.equal(
+    fake.log.some((line) => line.startsWith('download')),
+    false,
+  )
+})
+
+test('a newer release downloads in the background, and the restart installs it', async () => {
+  await launchWithReadyUpdate()
+  fake.published = '0.113.2'
+  updater.checkForUpdates()
+  await settle()
+  updater.installUpdate()
+
+  assert.deepEqual(fake.log, [
+    'check',
+    'show downloading',
+    'download 0.113.2',
+    'squirrel staged 0.113.2',
+    'show ready',
+    'quit',
+  ])
+  assert.equal(recordedRestart(), '0.113.2')
+})
+
+test('no restart while the newer release is still downloading or staging', async () => {
+  await launchWithReadyUpdate()
+  fake.published = '0.113.2'
+  updater.checkForUpdates()
+  // electron-updater has the download, Squirrel.Mac does not have it yet.
+  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
+  updater.installUpdate()
+
+  assert.equal(fake.log.includes('quit'), false)
+  assert.equal(updater.getUpdaterState().kind, 'downloading')
+})
+
+test('Squirrel.Mac fails to stage: an error, and nothing to restart into', async () => {
+  await launchWithReadyUpdate()
+  fake.stagingFails = true
+  fake.published = '0.113.2'
+  updater.checkForUpdates()
+  await settle()
+  updater.installUpdate()
+
+  assert.equal(updater.getUpdaterState().kind, 'error')
+  assert.equal(fake.log.includes('quit'), false)
+  assert.equal(existsSync(restartFile), false)
+})
+
+test('a poll and a click at once run one check', async () => {
+  await launchWithReadyUpdate()
+  fake.published = '0.113.2'
+  updater.checkForUpdates()
+  updater.checkForUpdates()
+  await settle()
+
+  assert.deepEqual(
+    fake.log.filter((step) => !step.startsWith('show')),
+    ['check', 'download 0.113.2', 'squirrel staged 0.113.2'],
+  )
+})
+
+test('a restart that comes back older says the update did not install, once', async () => {
+  await launchWithReadyUpdate()
+  updater.installUpdate()
+  // The installer failed: the next launch still runs 0.113.0.
+  await launch()
+
+  assert.deepEqual(updater.getUpdaterState(), {
+    kind: 'ready',
+    version: '0.113.1',
+    installerUrl: 'https://www.mexerica.app',
+  })
+  assert.equal(existsSync(restartFile), false)
+  await launch()
+  assert.deepEqual(updater.getUpdaterState(), {
+    kind: 'ready',
+    version: '0.113.1',
+    installerUrl: null,
+  })
+})
+
+test('a launch on the target or a newer version is not a failed restart', async () => {
+  for (const version of ['0.113.1', '0.113.2', '0.114.0']) {
+    running = '0.113.0'
+    await launchWithReadyUpdate()
+    updater.installUpdate()
+    // Installed as planned, or upgraded by hand past it.
+    running = version
+    await launch()
+
+    assert.equal(updater.getUpdaterState().kind, 'up-to-date')
+    assert.equal(existsSync(restartFile), false)
+  }
+})
+
+test('a self-hosted launch does not check or download Cloud updates', async () => {
+  cloud = false
+  await launch()
+  assert.deepEqual(fake.log, [])
+  assert.equal(updater.getUpdaterState().kind, 'idle')
+})
+
+test('switching away from Cloud prevents subsequent checks and installs', async () => {
+  await launchWithReadyUpdate()
+  cloud = false
+  updater.checkForUpdates()
+  updater.installUpdate()
+  await settle()
+  assert.deepEqual(fake.log, [])
+})
+
+test('switching away during a check does not start its download', async () => {
+  await launchWithReadyUpdate()
+  fake.published = '0.113.2'
+  updater.checkForUpdates()
+  cloud = false
+  await settle()
+  assert.deepEqual(fake.log, ['check'])
+})
+
+test('checkForUpdates before initAutoUpdaterEvents configures channel, signed feed, and listeners idempotently', async () => {
+  fake = new FakeUpdater()
+  squirrel.removeAllListeners()
+  squirrel.on('error', (error: Error) => fake.emit('error', error))
+  loads += 1
+  updater = (await import(`./updater.ts?launch=${String(loads)}`)) as typeof updater
+
+  const feedCallsBefore = readSignedUpdateFeedMock.mock.callCount()
+  const settled = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for updater check')), 5000)
+
+    updater.watchUpdater(() => {
+      const { kind } = updater.getUpdaterState()
+
+      if (kind === 'ready' || kind === 'error' || kind === 'up-to-date') {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+  })
+
+  updater.checkForUpdates()
+  await settled
+
+  assert.equal(fake.channel, 'latest')
+  assert.equal(fake.allowPrerelease, false)
+  assert.equal(fake.allowDowngrade, false)
+  assert.equal(fake.autoDownload, false)
+  assert.equal(fake.autoInstallOnAppQuit, true)
+  assert.equal(readSignedUpdateFeedMock.mock.callCount(), feedCallsBefore + 1)
+  assert.equal(fake.listenerCount('download-progress'), 1)
+  assert.equal(fake.listenerCount('error'), 1)
+  assert.partialDeepStrictEqual(updater.getUpdaterState(), { kind: 'ready', version: '0.113.1' })
+  assert.deepEqual(fake.log, [
+    'show checking',
+    'check',
+    'show downloading',
+    'download 0.113.1',
+    'squirrel staged 0.113.1',
+    'show ready',
+  ])
+
+  await updater.initAutoUpdaterEvents()
+  assert.equal(readSignedUpdateFeedMock.mock.callCount(), feedCallsBefore + 1)
+  assert.equal(fake.listenerCount('download-progress'), 1)
+  assert.equal(fake.listenerCount('error'), 1)
+})

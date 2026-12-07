@@ -1,0 +1,26 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+/** What a stream through a computer's tunnel is for. */
+export type TunnelPurpose =
+  | 'transport'
+  | 'control'
+  | 'exec'
+  | 'upload'
+  | 'download'
+  | 'file'
+  | 'attachments'
+  | 'terminal'
+  | 'cua'
+  | 'browser'
+  | 'browserView'
+  | 'vnc'
+  | 'instances'
+  | 'deviceApps'
+  | 'storage'
+  // Records a person's Bots keep on their computer (MEP-825).
+  | 'botData'
+  // A sealed private-room packet to the bot's computer (MEP-396); the host
+  // opens it there. Carrying the purpose is enough until Desktop answers it:
+  // an older Desktop refuses the stream, which reads as offline, never a leak.
+  | 'private'
+  | 'whatsapp'

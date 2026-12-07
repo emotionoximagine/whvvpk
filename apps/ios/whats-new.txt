@@ -1,0 +1,3 @@
+Novidade: veja o que cada papel da equipe pode fazer.
+
+Melhoria: transmissão da área de trabalho e avisos de falha ao entrar.

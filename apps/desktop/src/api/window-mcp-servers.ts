@@ -1,0 +1,18 @@
+import type {
+  McpServerInput,
+  McpServerProbeInput,
+  McpServerProbeResult,
+  TeamMcpServer,
+} from '../types/mcp-servers'
+
+export type WindowMcpServersApi = {
+  atlasListMcpServers(teamId: string): Promise<TeamMcpServer[]>
+  atlasCreateMcpServer(teamId: string, input: McpServerInput): Promise<TeamMcpServer>
+  atlasUpdateMcpServer(
+    teamId: string,
+    serverId: string,
+    input: Partial<McpServerInput>,
+  ): Promise<TeamMcpServer>
+  atlasDeleteMcpServer(teamId: string, serverId: string): Promise<void>
+  atlasProbeMcpServer(teamId: string, input: McpServerProbeInput): Promise<McpServerProbeResult>
+}

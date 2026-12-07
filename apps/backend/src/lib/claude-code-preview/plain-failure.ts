@@ -1,0 +1,116 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { AppError } from '@/lib/errors'
+
+import { OpenAbRpcError, runtimeProductStateMessage } from './openab-acp-errors'
+
+export const CONTEXT_TOO_LONG_MESSAGE =
+  'This conversation is too long for the model. Start a new Task, or switch to a model with a larger context.'
+export const MODEL_UNAVAILABLE_MESSAGE =
+  "This model isn't available through the agent's current API endpoint or key. Pick another model, or check the endpoint's model list."
+export const PROVIDER_UNREACHABLE_MESSAGE =
+  "This computer couldn't reach the model provider's API. Check its network, proxy or VPN, then resend your message."
+export const AGENT_CLI_UNSTARTABLE_MESSAGE =
+  "This runtime couldn't start on its computer. Switch this Bot to another runtime, or reinstall it there from its official installer, then resend your message."
+const OPENCODE_START_COLLISION_MESSAGE =
+  'OpenCode could not start. Send your message again. If it keeps failing, update OpenCode on the computer or choose another AI for the Bot.'
+
+export const CHAT_MODEL_INCOMPATIBLE_CODE = 'chat_model_incompatible'
+export const CHAT_MODEL_INCOMPATIBLE_MESSAGE =
+  'This model does not support chat. Choose another model.'
+
+export function chatModelRefusal(error: unknown): AppError | undefined {
+  if (
+    error instanceof OpenAbRpcError &&
+    error.code === -32003 &&
+    error.message === CHAT_MODEL_INCOMPATIBLE_MESSAGE
+  )
+    return new AppError(409, CHAT_MODEL_INCOMPATIBLE_CODE, CHAT_MODEL_INCOMPATIBLE_MESSAGE)
+}
+
+/**
+ * How each provider words a prompt over its model's context, through any adapter. DeepSeek
+ * caps a request's text at 8 MB, which a long conversation can reach before its token limit, and
+ * the agent's CLI gives up when even compacting the history would not fit.
+ */
+const CONTEXT_TOO_LONG =
+  /context_length_exceeded|exceeds? the (?:model(?:['’]s)? )?context (?:limit|length|window)|maximum context length|prompt is too long|out of room in the model['’]s context window|total text input size exceeds|conversation history too large to compact/iu
+/**
+ * How providers and proxies word a model they do not serve: LiteLLM, Anthropic, OpenAI;
+ * OpenCode Go's region block (`This model is not available in your country`, relayed by
+ * OpenCode with no status and by Codex as a 403 RegionError); MiniMax's code 2013 (`unknown
+ * model 'gpt-…'`); and a model outside an OpenCode Go plan (`Model gpt-… isn't included in
+ * OpenCode Go`, also through the CC Switch proxy).
+ */
+const MODEL_UNAVAILABLE =
+  /Invalid model name passed in model=|not_found_error[^}]*"model: |model_not_found|The model `[^`]+` does not exist|\bThis model is not available in your country\b|\bunknown model '[^'\n]+'|\bModel \S+ isn['’]t included in\b/iu
+/**
+ * The agent's CLI could not connect to its provider's API: Claude Code's `Unable to connect to
+ * API (<code>)` for a TLS failure, a reset or a timeout, which the computer's own network,
+ * proxy or VPN causes.
+ */
+const PROVIDER_UNREACHABLE = /\bUnable to connect to API \((?:EPROTO|ECONNRESET|ETIMEDOUT)\)/u
+/**
+ * Node's refusal to start the agent's CLI: missing, not executable, not a program (npm's
+ * placeholder claude.exe before its postinstall ran, which Windows reports as UNKNOWN), or a
+ * Windows .cmd spawned without a shell. Node names the path when it has one, npm's `codex`
+ * wrapper names the platform package it cannot find, and the Claude Agent SDK checks the file
+ * before it spawns; another program an agent spawns is not its CLI.
+ */
+const AGENT_CLI_UNSTARTABLE =
+  /\bspawn (?:[^\n]*[\\/](?:codex|claude)(?:\.exe)? )?(?:EINVAL|ENOENT|EACCES|UNKNOWN)\b|\bMissing optional dependency @openai\/codex-|\bClaude Code native binary\b/u
+/**
+ * OpenCode 2.x's `opencode acp` when the server it starts first exits before it is ready. Its
+ * stderr, the real cause, is dropped; the usual one is several OpenCode processes on one data
+ * directory racing its database migration on their first start after an update, which a
+ * resend gets past. Unlike a CLI that cannot start, the install is not broken, so this is not
+ * a lasting setup failure.
+ */
+const OPENCODE_START_COLLISION = /\bStandalone server exited before reporting readiness\b/u
+
+/** The sentence for each failure the user's own setup caused. */
+export const USER_SETUP_MESSAGE = {
+  context_too_long: CONTEXT_TOO_LONG_MESSAGE,
+  model_unavailable: MODEL_UNAVAILABLE_MESSAGE,
+  agent_cli_unstartable: AGENT_CLI_UNSTARTABLE_MESSAGE,
+  provider_unreachable: PROVIDER_UNREACHABLE_MESSAGE,
+}
+
+const said = (error: unknown, pattern: RegExp) => {
+  for (let cause = error; cause instanceof Error; cause = cause.cause)
+    if (pattern.test(cause.message)) return true
+
+  return false
+}
+
+/**
+ * A failure the user's own setup caused: a conversation too long for the model, a model the
+ * endpoint does not serve, an agent CLI that cannot start, or a computer that cannot reach
+ * the model API.
+ */
+export function userSetupFailure(error: unknown): keyof typeof USER_SETUP_MESSAGE | undefined {
+  if (said(error, CONTEXT_TOO_LONG)) return 'context_too_long'
+  if (said(error, MODEL_UNAVAILABLE)) return 'model_unavailable'
+  if (said(error, AGENT_CLI_UNSTARTABLE)) return 'agent_cli_unstartable'
+  if (said(error, PROVIDER_UNREACHABLE)) return 'provider_unreachable'
+
+  return undefined
+}
+
+/**
+ * The sentence for a failure only the user can resolve, whichever agent hit it, or undefined.
+ * The provider's own text stays in the logs.
+ */
+export function plainTurnFailure(error: unknown): string | undefined {
+  const setup = userSetupFailure(error)
+
+  if (setup) return USER_SETUP_MESSAGE[setup]
+  if (said(error, OPENCODE_START_COLLISION)) return OPENCODE_START_COLLISION_MESSAGE
+  if (error instanceof AppError && error.code === CHAT_MODEL_INCOMPATIBLE_CODE)
+    return CHAT_MODEL_INCOMPATIBLE_MESSAGE
+
+  // attachmentFailure's message already names the file and what to change.
+  return error instanceof AppError && error.code === 'attachment_failed'
+    ? error.message
+    : runtimeProductStateMessage(error)
+}

@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d037ae18d10475337ad47b59d5c1b977dc1261c1252089f6a38ccbc340a56ca4",
+  "claims": [
+    {
+      "id": "claim_529c0861c1574e0cb636d5a48b4bc181",
+      "statement": "The repository holds apps/backend (Bun/Hono API), apps/desktop (Electron/Vite/React), apps/runtime (runtime images and adapters), apps/ios (SwiftUI) and apps/android (Jetpack Compose), with self-hosting under deploy/compose, deploy/helm and deploy/railway.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:f6e6868ae8dc9a5f0020233027ab1c178fc15fdefb480a7457a32a4200a3481e"
+        }
+      ]
+    },
+    {
+      "id": "claim_e54cb2eb6053473c853b50761874a6b6",
+      "statement": "Repository rules require backend env vars to be read only in the config modules with .env.example kept in sync, and contract changes affecting backend and Desktop to land in one PR with Semantic Commit Message titles.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:f6e6868ae8dc9a5f0020233027ab1c178fc15fdefb480a7457a32a4200a3481e"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c5fbf7487d19e9439e69c4187eb6789",
+      "statement": "Start with [Projects and memory](backend/memory-and-skills.md#projects-and-project-memory), [Sessions](backend/bots.md#sessions-and-scheduled-runs), [live cards](desktop/agent-chat-ui.md#live-cards-in-channel-posts), [Vault cards](backend/data-model-and-persistence.md#secret-cards-and-masking), [WhatsApp](backend/chat-platform-integrations.md#whatsapp-on-the-bots-computer), [Auto Mode](backend/conversations-and-turns.md#auto-mode), [Boxes](backend/devices-and-runtimes.md#boxes) or [server settings](operations/self-hosting-deployment.md#mexerica-deployment-settings). Look under each app's `mexerica/` directory for product-specific behavior.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/projects/schema.ts",
+          "version": "repo-file-v1:sha256:1bb0b2d20db22b7492e9289020c63098c1bef4e371cf7b19bdb2e1bbb760c631"
+        },
+        {
+          "resource": "repo://apps/desktop/src/mexerica/home/BotSessionGroups.tsx",
+          "version": "repo-file-v1:sha256:5d560f8211645212cef605422deff6e97cc142d03e1a0250501a397e44dec2d4"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/vault-secret-card.ts",
+          "version": "repo-file-v1:sha256:ddaa41379110ef92732cf6103c0ee6fa48c2f32f17934b53a05d73c53182bcbd"
+        }
+      ]
+    },
+    {
+      "id": "claim_bd133fbcdc39883b61c492357201d33e",
+      "statement": "Desktop offers development plugin connections and task approval in private Bot chats.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/mexerica/plugins/PluginsPage.tsx",
+          "version": "repo-file-v1:sha256:87e37bdaa7df3e38acca85a74af2f99af2c27b008e9c6d06d817527afe56ed36"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/plugins/README.md",
+          "version": "repo-file-v1:sha256:cdfc9a127c1ba11d88cf02fccf87823187c755c38ae54f325dce44e6f7dbbe5b"
+        }
+      ]
+    },
+    {
+      "id": "claim_aff8e2cc7aa605cd20e0ed4aae334143",
+      "statement": "Project progress access is distinct from submitting development work.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/plugins/overview.mongo.test.ts",
+          "version": "repo-file-v1:sha256:9d161086f1a444e73d21d54bb92e5c796d972c5d108cdc57f8d76095b81a9e96"
+        }
+      ]
+    },
+    {
+      "id": "claim_9bd3925f897bc1520ec4b0259f9f0cf2",
+      "statement": "The Desktop project area organizes tasks and Capy conversations.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/mexerica/projects-area/ProjectsPage.tsx",
+          "version": "repo-file-v1:sha256:74054ce936ad1d265311b23f8061486be2ec25664f6d65221fd9eac9a007be4d"
+        }
+      ]
+    },
+    {
+      "id": "claim_e7550cd4fe2cbfcdfda8fbcd691de0cc",
+      "statement": "The embedded engine has separate Desktop and Linux deployment guides.",
+      "evidence": [
+        {
+          "resource": "repo://docs/mexerica/engine-desktop.md",
+          "version": "repo-file-v1:sha256:44813bb31ca48e173f925209cb80d1388b5f653a7d09480add47ebe6376d258f"
+        },
+        {
+          "resource": "repo://docs/mexerica/engine-vps.md",
+          "version": "repo-file-v1:sha256:5714c1fdcff3cbccaa222b9188a6b63010edef0efa347e7df11dfec2c56956cc"
+        }
+      ]
+    },
+    {
+      "id": "claim_374a7745daaf8e13724f515b81ff4e6f",
+      "statement": "Maps describe processes and Screens simulate journeys from chat.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/mexerica/visual-work.ts",
+          "version": "repo-file-v1:sha256:9be1abbcef0d1fc4fbd9967b9ad30cb7effa53312fd0900924d70f6ac9be59cf"
+        }
+      ]
+    },
+    {
+      "id": "claim_50acfb63d4e50bd36c8aa9e868a413a4",
+      "statement": "Skyberga includes Mac guidance, approval and Live session controls.",
+      "evidence": [
+        {
+          "resource": "repo://packages/skyberga/README.md",
+          "version": "repo-file-v1:sha256:6ca71843f7cd9415c9c3d97ae8ee6fb9440962f2aba6fa0f5fa87dcff9fb318c"
+        },
+        {
+          "resource": "repo://apps/desktop/electron/main/mexerica/skyberga/README.md",
+          "version": "repo-file-v1:sha256:b60b49468bb6b2dbc31a95fff24cefcddf33f87d6d7ffb739528c2d8066a2281"
+        }
+      ]
+    },
+    {
+      "id": "claim_8c92531a977717138a34bceaa0d301da",
+      "statement": "The Chrome side panel in apps/extension is distinct from the Desktop profile integration.",
+      "evidence": [
+        {
+          "resource": "repo://apps/extension/README.md",
+          "version": "repo-file-v1:sha256:65678dfc596340e9befef042c8e1217a69e230fa64ddc33d852afbea76b7cb2b"
+        },
+        {
+          "resource": "repo://apps/desktop/chrome-extension/README.md",
+          "version": "repo-file-v1:sha256:564fae26ceb623db291d7f19c9a6f6c9c72d2cea3d520656b99b7640598916f1"
+        }
+      ]
+    },
+    {
+      "id": "claim_e1de6bc0bdf5d2208e038c1de1e853d3",
+      "statement": "Desktop offers a server-side computer wait.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/src/mexerica/computer-wait/contract.ts",
+          "version": "repo-file-v1:sha256:6250dc93f9cab546d5861ef0fe3fad2e565a17760e783ce80b66b9dcc3a8289d"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/computer-wait/store.ts",
+          "version": "repo-file-v1:sha256:ff0a15e2babeb34e348ac443672b9228bc75762e8495fa744786b74a925bb674"
+        }
+      ]
+    },
+    {
+      "id": "claim_bc579f7d74a4234c82bbde03ba658167",
+      "statement": "Personal areas are distinct from shared assignments.",
+      "evidence": [
+        {
+          "resource": "repo://apps/backend/src/config/mexerica-personal-areas.test.ts",
+          "version": "repo-file-v1:sha256:1b6c153d8d46dac09e6f87026934ef903ee9fb0a11f13b0b1b9f3c7ab1ec8056"
+        },
+        {
+          "resource": "repo://apps/backend/src/mexerica/shared-tasks/rules.test.ts",
+          "version": "repo-file-v1:sha256:7820a1198a270f3a0afa2409cccd5e07d4fa7809577151a676bc914666cb48e4"
+        }
+      ]
+    },
+    {
+      "id": "claim_107ba9aaa0ba819f11747ab3bbd32c76",
+      "statement": "The embedded engine has separate Desktop and Linux deployment guides.",
+      "evidence": [
+        {
+          "resource": "repo://docs/mexerica/engine-desktop.md",
+          "version": "repo-file-v1:sha256:44813bb31ca48e173f925209cb80d1388b5f653a7d09480add47ebe6376d258f"
+        },
+        {
+          "resource": "repo://docs/mexerica/engine-vps.md",
+          "version": "repo-file-v1:sha256:5714c1fdcff3cbccaa222b9188a6b63010edef0efa347e7df11dfec2c56956cc"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f8f0b8846d478b6e9655cce48ac1234",
+      "statement": "The repository holds apps/backend (Bun/Hono API), apps/desktop (Electron/Vite/React), apps/runtime (runtime images and adapters), apps/ios (SwiftUI) and apps/android (Jetpack Compose), with self-hosting under deploy/compose, deploy/helm and deploy/railway.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:f6e6868ae8dc9a5f0020233027ab1c178fc15fdefb480a7457a32a4200a3481e"
+        }
+      ]
+    },
+    {
+      "id": "claim_020e0c870a6869d69a693eff946cbe8d",
+      "statement": "Repository rules require backend env vars to be read only in the config modules with .env.example kept in sync, and contract changes affecting backend and Desktop to land in one PR with Semantic Commit Message titles.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:f6e6868ae8dc9a5f0020233027ab1c178fc15fdefb480a7457a32a4200a3481e"
+        }
+      ]
+    },
+    {
+      "id": "claim_78b6311b58485cfef5f87a0bdba06dcc",
+      "statement": "Local development runs through `bun run dev` from the repository root, which starts the local stack, backend, runtime and Electron Desktop with isolated configuration.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/dev.ts",
+          "version": "repo-file-v1:sha256:fd780f2541baba801c3145ff81a7dfc47ff5e1bb8c29134fe7ffe5be4aabc68c"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-01T18:49:58.420Z"
+  }
+}

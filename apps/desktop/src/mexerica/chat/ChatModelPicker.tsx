@@ -1,0 +1,109 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+import { Popover } from '@base-ui/react/popover'
+import clsx from 'clsx'
+import { useRef } from 'react'
+
+import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
+import { t } from '../../i18n'
+
+import { ChatEngineRow } from './ChatEngineRow'
+import { ChatModelChoices } from './ChatModelChoices'
+import { ChatPickerColumns } from './ChatPickerColumns'
+
+import type { SessionConfigOption } from '../../api/session-config-types'
+import type { ChatEngine } from './ChatEngineRow'
+import type { ReactNode, RefObject } from 'react'
+
+export function ChatModelPicker({
+  model,
+  effort,
+  open,
+  setOpen,
+  blocked,
+  onSelect,
+  onSelectEffort,
+  runtimeId,
+  teamId,
+  trigger,
+  chipRef,
+  menuRef,
+  finalFocus,
+  footer,
+  engine,
+  side = 'top',
+  engineRow = true,
+}: {
+  model: SessionConfigOption
+  /** The model's effort, shown as its own column when the engine is offered too. */
+  effort?: SessionConfigOption
+  open: boolean
+  setOpen: (open: boolean) => void
+  blocked: boolean
+  onSelect: (value: string) => void
+  onSelectEffort?: (configId: string, value: string) => void
+  runtimeId?: string
+  teamId?: string
+  trigger: ReactNode
+  chipRef: RefObject<HTMLElement | null>
+  menuRef: RefObject<HTMLDivElement | null>
+  finalFocus: () => boolean | HTMLElement
+  footer: ReactNode
+  /** The runtime, offered above the models so it is picked first. */
+  engine?: ChatEngine
+  side?: 'top' | 'bottom'
+  /** The row naming where the chat runs, which opens the full runtime list; off where that row is shown already. */
+  engineRow?: boolean
+}) {
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useSuspendTitlebarDrag(open)
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      {trigger}
+      <Popover.Portal>
+        <Popover.Positioner
+          anchor={chipRef}
+          align="end"
+          side={side}
+          sideOffset={8}
+          collisionPadding={12}
+          className="z-floating"
+        >
+          <Popover.Popup
+            ref={menuRef}
+            initialFocus={searchRef}
+            finalFocus={finalFocus}
+            aria-label={t('Select model')}
+            className={({ open: shown, transitionStatus }) =>
+              clsx(
+                't-dropdown titlebar-no-drag flex flex-col rounded-xl border border-line-control/60 bg-surface-raised shadow-[shadow:var(--surface-shadow)] outline-none',
+                engine
+                  ? 'h-[min(var(--available-height),30rem)] w-[min(40rem,var(--available-width))] overflow-hidden'
+                  : 'max-h-[min(var(--available-height),29rem)] w-[min(22rem,var(--available-width))] overflow-auto scrollbar-thin',
+                shown && 'is-open',
+                transitionStatus === 'ending' && 'is-closing',
+              )
+            }
+            style={{ transformOrigin: 'var(--transform-origin)' }}
+          >
+            {engine && engineRow && (
+              <ChatEngineRow engine={engine} onLeave={() => setOpen(false)} />
+            )}
+            {engine ? (
+              <ChatPickerColumns
+                {...{ engine, model, effort, blocked, onSelect, runtimeId, teamId, searchRef }}
+                onSelectEffort={onSelectEffort ?? (() => {})}
+                close={() => setOpen(false)}
+              />
+            ) : (
+              <ChatModelChoices {...{ model, blocked, onSelect, runtimeId, teamId, searchRef }} />
+            )}
+            {footer}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}

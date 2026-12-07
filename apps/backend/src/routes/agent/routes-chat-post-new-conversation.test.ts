@@ -1,0 +1,407 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+// Modified by Guilherme Vasques Ltda for Mexerica. See NOTICE.
+// A new conversation is stored before its run is accepted: the app takes the
+// run's first frame to mean the chat exists and reads it from then on (#2168).
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { Hono } from 'hono'
+
+import { config } from '@/config'
+import { localRuntimeId } from '@/lib/agent/devices/local-runtime/address'
+import { AppError, errorHandler } from '@/lib/errors'
+import { useDb } from '@/lib/test/doubles/db'
+import { useAgentDb } from '@/lib/test/doubles/agent-db'
+import { useAgentDevicePresence } from '@/lib/test/doubles/agent-devices-presence'
+import { useAgentDeviceStore } from '@/lib/test/doubles/agent-devices-store'
+import { useAgentTranscript } from '@/lib/test/doubles/agent-transcript'
+import { useAuthMiddleware } from '@/lib/test/doubles/auth-middleware'
+import { useAutoModeStore } from '@/lib/test/doubles/auto-mode-store'
+import { useBoxInstaboxLimit } from '@/lib/test/doubles/box-instabox-limit'
+import { useChatConversation } from '@/lib/test/doubles/chat-conversation'
+import { useChatPreviewResume } from '@/lib/test/doubles/chat-preview-resume'
+import { useChatPreviewTurn } from '@/lib/test/doubles/chat-preview-turn'
+import { useChatSlackBound } from '@/lib/test/doubles/chat-slack-bound'
+import { useChatValidate } from '@/lib/test/doubles/chat-validate'
+import { useClaudeCodePreviewRuntime } from '@/lib/test/doubles/claude-code-preview-runtime'
+import { real, useCredentialOptions } from '@/lib/test/doubles/credential-options'
+import { useSessionExecutionState } from '@/lib/test/doubles/session-execution-state'
+import { useSessionQueueSignIn } from '@/lib/test/doubles/session-queue-sign-in'
+import { useSessionQueueTurn } from '@/lib/test/doubles/session-queue-turn'
+import { useTeamScope } from '@/lib/test/doubles/team-scope'
+import { real as frame, useTurnStartFrame } from '@/lib/test/doubles/turn-start-frame'
+
+const USER = '64b5f1c2e4b0a1d2c3e4f5a6'
+const order: string[] = []
+const state = {
+  conversation: null as unknown,
+  teamId: 'team-1' as string | undefined,
+  persistFails: false,
+  staleTail: false,
+  released: 0,
+}
+
+useDb({ db: () => ({ collection: () => ({ findOne: async () => null }) }) })
+useAuthMiddleware({
+  requireAuth: async (
+    c: { set: (k: string, v: unknown) => void; req: { header: (k: string) => string | undefined } },
+    next: () => Promise<void>,
+  ) => {
+    c.set('userId', USER)
+    if (c.req.header('x-test-run')) c.set('agentRun', true)
+    await next()
+  },
+})
+const bypassInits: boolean[] = []
+let credentialLookups = 0
+
+useCredentialOptions({
+  getAgentCredentialOptions: () => {
+    credentialLookups++
+
+    return Promise.resolve(
+      new Proxy({} as Awaited<ReturnType<typeof real.getAgentCredentialOptions>>, {
+        get: () => [],
+      }),
+    )
+  },
+})
+
+useAutoModeStore({
+  initializeSessionBypass: (_sessionId, _userId, enabled) => {
+    bypassInits.push(enabled)
+
+    return Promise.resolve()
+  },
+})
+useTeamScope({ resolveVerifiedTeamId: () => Promise.resolve(state.teamId) })
+useChatConversation({ resolveChatConversation: () => Promise.resolve(state.conversation) })
+useChatValidate({
+  validateChatBody: () => {},
+  acceptClientTail: (body) =>
+    state.staleTail
+      ? Promise.reject(
+          new AppError(409, 'transcript_out_of_sync', 'Stored transcript has 1 messages'),
+        )
+      : Promise.resolve(body.messages),
+})
+useSessionQueueSignIn({ queueForSignIn: () => Promise.resolve(null) })
+const installRuntime = useClaudeCodePreviewRuntime({
+  resolveConversationChatRuntime: () =>
+    Promise.resolve({ runtime: 'claude-code', endpoint: { url: 'ws://runtime', authKey: 'k' } }),
+})
+const installAgentDb = useAgentDb({})
+const installPresence = useAgentDevicePresence({})
+const installDevices = useAgentDeviceStore({})
+const installLimit = useBoxInstaboxLimit({})
+const installPreviewResume = useChatPreviewResume({
+  resolvePreviewWaitFromChat: () => Promise.resolve(null),
+})
+const installExecutionState = useSessionExecutionState({})
+const installQueueTurn = useSessionQueueTurn({
+  admitQueueableChat: () =>
+    Promise.resolve({
+      mode: 'run',
+      release: () => {
+        state.released++
+      },
+      item: undefined,
+    }),
+})
+
+useChatSlackBound({
+  // A later tick, so a client tail that fails meanwhile is not yet awaited.
+  findSlackBoundThread: () => Bun.sleep(5).then(() => null),
+  buildSlackBoundTurnPlan: () => Promise.resolve(null),
+})
+useTurnStartFrame({
+  acceptAgentRun: (...args) => {
+    order.push('accept')
+    frame.acceptAgentRun(...args)
+  },
+})
+useChatPreviewTurn({
+  runClaudeCodePreviewChatTurn: () => {
+    order.push('prompt')
+
+    return Promise.resolve()
+  },
+})
+const installTranscript = useAgentTranscript({})
+
+await import('./routes-chat-post')
+const { agent } = await import('./router')
+const { agentRunKey, agentRuns } = await import('./run-registry')
+
+const app = new Hono().route('/agent', agent).onError(errorHandler)
+const savedInstabox = config.box.instabox
+const savedBackendUrl = config.agent.publicBackendUrl
+
+afterEach(() => {
+  config.box.instabox = savedInstabox
+  config.agent.publicBackendUrl = savedBackendUrl
+})
+
+function post(id: string) {
+  return app.request('/agent/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id,
+      streamId: `stream-${id}`,
+      teamId: 'team-1',
+      messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
+    }),
+  })
+}
+
+async function settled(predicate: () => boolean) {
+  for (let attempt = 0; attempt < 100 && !predicate(); attempt++) await Bun.sleep(2)
+  expect(predicate()).toBe(true)
+}
+
+beforeEach(() => {
+  order.length = 0
+  state.conversation = null
+  state.teamId = 'team-1'
+  state.persistFails = false
+  state.staleTail = false
+  state.released = 0
+  installTranscript({
+    persistAcceptedConversationTurn: async () => {
+      order.push('persist')
+      // Resolve on a later tick, so an accept that did not wait would come first.
+      await Bun.sleep(5)
+      if (state.persistFails) throw new Error('database unavailable')
+
+      return { isNew: true }
+    },
+  })
+})
+
+test('a new conversation is stored once, before its run is accepted', async () => {
+  const response = await post('new-1')
+
+  expect(response.status).toBe(200)
+  void response.body?.cancel().catch(() => {})
+  await settled(() => order.includes('prompt'))
+  expect(order).toEqual(['persist', 'accept', 'prompt'])
+})
+
+test('a store that fails is the request error: no run, no frame, the claim released', async () => {
+  state.persistFails = true
+  const response = await post('new-fail')
+
+  expect(response.status).toBeGreaterThanOrEqual(500)
+  expect(order).toEqual(['persist'])
+  expect(agentRuns.get(agentRunKey(USER, 'stream-new-fail'))).toBeUndefined()
+  expect(state.released).toBe(1)
+})
+
+test('an existing conversation is accepted first and stored by the turn, as before', async () => {
+  state.conversation = { sessionId: 'old-1', userId: USER, teamId: 'team-1' }
+  const response = await post('old-1')
+
+  void response.body?.cancel().catch(() => {})
+  await settled(() => order.includes('prompt'))
+  expect(order).toEqual(['accept', 'persist', 'prompt'])
+})
+
+test('a new conversation without a team is refused before anything is written', async () => {
+  state.teamId = undefined
+  const response = await post('new-no-team')
+
+  expect(response.status).toBe(400)
+  expect(order).toEqual([])
+  expect(state.released).toBe(1)
+})
+
+test('a new message to a runtime that does not answer queues without asking it for its waits', async () => {
+  state.conversation = { sessionId: 'old-2', userId: USER, teamId: 'team-1', claudeCodePreview: {} }
+  installExecutionState({ conversationExecutionState: async () => ({ state: 'disconnected' }) })
+  // The runtime owns the waits, so asking fails the same way its status read did.
+  installPreviewResume({
+    resolvePreviewWaitFromChat: () => Promise.reject(new Error('Failed to connect to OpenAB')),
+  })
+  installQueueTurn({ admitQueueableChat: () => Promise.resolve({ mode: 'queued' }) })
+  const response = await post('old-2')
+
+  expect(response.status).toBe(200)
+  expect(await response.text()).toContain('atlas-stream-done')
+  expect(order).toEqual([])
+})
+
+for (const enabled of [false, true]) {
+  test(`a linked chat ${enabled ? 'wakes and queues for' : 'refuses'} an offline cloud computer`, async () => {
+    const sessionId = `linked-box-${String(enabled)}`
+    const runtimeId = localRuntimeId({ userId: USER, deviceId: sessionId, provider: 'codex' })
+
+    config.box.instabox = enabled ? { apiKey: 'test' } : null
+    config.agent.publicBackendUrl = 'https://api.example.test'
+    state.conversation = { sessionId, userId: USER, teamId: 'team-1' }
+    installRuntime({
+      resolveConversationChatRuntime: async () => {
+        throw new AppError(409, 'runtime_offline', 'The computer is offline.', { runtimeId })
+      },
+    })
+    installPresence({ isDevicePresent: async () => false })
+    installDevices({
+      getAgentDevice: async () => ({ box: { sandboxId: 'sandbox', teamId: 'team-1' } }),
+    })
+    installLimit({
+      assertCanResume: async () => {
+        order.push('check-limit')
+      },
+      startWithinLimit: async () => {
+        order.push('resume')
+        throw new Error('not started in this test')
+      },
+    })
+    installAgentDb({
+      stampConversationRuntimeInstance: async (_sessionId, id) => {
+        expect(id).toBe(runtimeId)
+        order.push('stamp')
+      },
+    })
+    installQueueTurn({
+      admitQueueableChat: async (request) => {
+        expect(request.runtimeOffline).toBe(true)
+        order.push('queue')
+
+        return { mode: 'queued' }
+      },
+    })
+    const response = await post(sessionId)
+
+    if (enabled) {
+      expect(response.status).toBe(200)
+      expect(await response.text()).toContain('atlas-stream-done')
+      await settled(() => order.includes('resume'))
+      expect(order.toSorted((a, b) => a.localeCompare(b))).toEqual([
+        'check-limit',
+        'queue',
+        'resume',
+        'stamp',
+      ])
+    } else {
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({
+        error: {
+          code: 'box_unavailable',
+          message: 'This computer is unavailable on this server.',
+        },
+      })
+      await Bun.sleep(0)
+      expect(order).toEqual([])
+    }
+  })
+}
+
+test('a stale client tail during the Slack lookup is the 409 reply, not an unhandled rejection', async () => {
+  state.conversation = { sessionId: 'old-3', userId: USER, teamId: 'team-1' }
+  state.staleTail = true
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => unhandled.push(reason)
+
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    const response = await post('old-3')
+
+    expect(response.status).toBe(409)
+    await Bun.sleep(10)
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+  expect(unhandled).toEqual([])
+  expect(order).toEqual([])
+})
+
+test('a new conversation asked in Full Access starts in it for the person, not for a task', async () => {
+  bypassInits.length = 0
+  for (const [id, headers] of [
+    ['bypass-person', {}],
+    ['bypass-run', { 'x-test-run': '1' }],
+  ] as const) {
+    const response = await app.request('/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({
+        id,
+        streamId: `stream-${id}`,
+        teamId: 'team-1',
+        permissionMode: 'bypass',
+        messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    void response.body?.cancel().catch(() => {})
+    await settled(() => order.filter((step) => step === 'prompt').length === bypassInits.length)
+  }
+  expect(bypassInits).toEqual([true, false])
+})
+
+test('the credentials a new chat asks for are the person’s choice, not a task’s', async () => {
+  const lookups: number[] = []
+
+  for (const [id, headers] of [
+    ['creds-person', {}],
+    ['creds-run', { 'x-test-run': '1' }],
+  ] as const) {
+    credentialLookups = 0
+    const response = await app.request('/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({
+        id,
+        streamId: `stream-${id}`,
+        teamId: 'team-1',
+        credentialAccess: { allCredentials: true },
+        messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    void response.body?.cancel().catch(() => {})
+    lookups.push(credentialLookups)
+  }
+  expect(lookups).toEqual([1, 0])
+})
+
+test('an approval a task sends through the chat route is marked as not its person’s', async () => {
+  const seen: [string, boolean | undefined][] = []
+
+  state.conversation = { sessionId: 'wait-1', userId: USER, teamId: 'team-1' }
+  installPreviewResume({
+    resolvePreviewWaitFromChat: (args) => {
+      seen.push([args.streamId, args.fromAgent])
+
+      return Promise.resolve(null)
+    },
+  })
+
+  for (const [streamId, headers] of [
+    ['approve-run', { 'x-test-run': '1' }],
+    ['approve-person', {}],
+  ] as const) {
+    const response = await app.request('/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({
+        id: 'wait-1',
+        teamId: 'team-1',
+        streamId,
+        resumeReason: 'approval-decision',
+        continueAfterInterruption: true,
+        messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'ok' }] }],
+      }),
+    })
+
+    // Let this turn reach its mock before the next suite replaces the preview doubles.
+    void response.body?.cancel().catch(() => {})
+    await settled(() => order.includes('prompt'))
+    order.length = 0
+  }
+  expect(seen).toEqual([
+    ['approve-run', true],
+    ['approve-person', false],
+  ])
+})

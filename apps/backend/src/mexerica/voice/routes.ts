@@ -1,0 +1,278 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import { randomUUID } from 'node:crypto'
+
+import { Hono } from 'hono'
+import { createMiddleware } from 'hono/factory'
+
+import { config } from '@/config'
+import { AppError } from '@/lib/errors'
+import { requireAuth } from '@/middleware/auth/core'
+
+import { accountVoicesFor } from './account-voices'
+import { audioToolRoutes } from './audio-tools/routes'
+import { botVoiceRoutes } from './bot-voice-routes'
+import { voiceCapabilities } from './capabilities'
+import { requireVoiceConsent, requireVoiceOn, requireVoicePerson } from './consent'
+import { overCapGuard } from './cost/cap'
+import { voiceCostRoutes } from './cost/routes'
+import { defaultDeps } from './default-route-deps'
+import { requireKeyOwner } from './key-owner'
+import {
+  legacyVoiceProvider,
+  visibleVoiceKeys,
+  voiceKeyActions,
+  voiceKeyProvider,
+  voiceKeyText,
+  voiceKeyView,
+} from './keys'
+import { gatewayVoiceProvider } from './model-adapter-contract'
+import { hasCatalogVoiceProvider } from './model-catalog'
+import { mountMuseTerms, mountMuseTermsRevocation, mongoMuseTermsStore } from './muse-terms'
+import { mountRealtimeRoutes } from './realtime-routes'
+import { mountReservePreferences } from './reserve-preferences'
+import { voiceRouteOffer } from './route-offer'
+import { mountSpeechRoute } from './speech-route'
+import { speechVoiceRoutes } from './speech-voices'
+import { mountTranscriptionRoute } from './transcription-route'
+
+export { requireVoicePerson } from './consent'
+export { VOICE_KEY_CHECKS_PER_HOUR } from './keys'
+export { VOICE_SPEECH_PER_HOUR } from './speech-route'
+
+import type { AudioToolsStore } from './audio-tools/store'
+import type { BotVoiceDeps } from './bot-voice-routes'
+import type { VOICE_IMPLEMENTED, VoiceCapabilities } from './capabilities'
+import type { VoiceConsent } from './consent'
+import type { VoiceCostDeps } from './cost/cap'
+import type { Upstream, VoiceKeySealer, VoiceKeyStore } from './keys'
+import type { VoiceModelAdapter } from './model-adapter-contract'
+import type { openProviderSocket } from './provider-socket'
+import type { ReservePreferences } from './reserve-preferences'
+import type { SpeechChoiceStore } from './speech-voices'
+import type { DictationDeps } from './transcription-route'
+import type { ReserveCheck } from './voice-reserve'
+import type { MexericaVoiceSettings } from '@/config/mexerica-voice'
+import type { meterVoiceUse } from '@/mexerica/metering/sources'
+import type { AuthVariables } from '@/middleware/auth'
+
+/** The voice routes as they are mounted, each with the signed-in person. */
+export type VoiceApp = Hono<{ Variables: AuthVariables }>
+
+export type VoiceRouteDeps = {
+  store: VoiceKeyStore
+  /** Each person's read-aloud model and voice per provider. */
+  choices: SpeechChoiceStore
+  /** The same sealer and key as the personal Google and Linear credentials. */
+  sealer: VoiceKeySealer
+  upstream: Upstream
+  openProviderSocket: typeof openProviderSocket
+  now: () => Date
+  consented: VoiceConsent
+  /** What this build offers; tests of the read-aloud code kept off turn it on here. */
+  implemented: typeof VOICE_IMPLEMENTED
+  voiceModelAdapters?: readonly VoiceModelAdapter[]
+  /** An account being deleted keeps no voice key, even one saved while the request was made. */
+  deletionPending: (userId: string) => Promise<boolean>
+  removeAll: (userId: string) => Promise<void>
+  /** Each person's audio tools for their Bots; offered only while Bots can keep files. */
+  audioTools: AudioToolsStore
+  botStorage: () => boolean
+  /** The cost screen's reads and the monthly cap; without it no cap is applied. */
+  cost?: VoiceCostDeps
+  /** Keeps a read-aloud or a dictation in the usage record, counts only. */
+  meterVoice?: typeof meterVoiceUse
+  botToolOffer?: () => NonNullable<VoiceCapabilities['botVoiceAreas']>['tools']
+  reservePreferences?: ReservePreferences
+  reserveCheck?: ReserveCheck
+  reserveSession?: (userId: string, signInId: string) => Promise<boolean>
+} & Omit<BotVoiceDeps, 'store'> &
+  DictationDeps
+
+/** Dictations one person may send to a provider per hour. */
+export const VOICE_TRANSCRIPTIONS_PER_HOUR = 300
+const HOUR_MS = 60 * 60 * 1000
+
+export function createMexericaVoiceRoutes(
+  settings: MexericaVoiceSettings = config.mexericaVoice,
+  deps: VoiceRouteDeps = defaultDeps(),
+) {
+  const app: VoiceApp = new Hono<{ Variables: AuthVariables }>()
+  const museTerms = deps.museTerms ?? mongoMuseTermsStore()
+  const requireEnabled = requireVoiceOn(settings)
+  const refuseDeleted = async (userId: string): Promise<never> => {
+    await deps.removeAll(userId)
+    throw new AppError(409, 'account_deletion_pending', 'This account is being deleted')
+  }
+  const { check, markIfRefused } = voiceKeyActions(deps)
+
+  app.use('*', async (c, next) => {
+    c.header('Cache-Control', 'no-store')
+    await next()
+  })
+  // Seeing and removing saved keys only needs the person's own sign-in, so a key can always be
+  // removed, from the apps or the CLI, with voice off or consent withdrawn. No provider is called.
+  app.get('/keys', requireAuth, requireKeyOwner, async (c) => {
+    if (await deps.deletionPending(c.get('userId'))) await refuseDeleted(c.get('userId'))
+
+    const keys = await deps.store.list(c.get('userId'))
+
+    return c.json({ keys: visibleVoiceKeys(keys, c.req.query('catalogVersion') === '1') })
+  })
+  app.delete('/keys/:provider', requireAuth, requireKeyOwner, async (c) => {
+    await deps.store.remove(c.get('userId'), voiceKeyProvider(c.req.param('provider')))
+
+    return c.body(null, 204)
+  })
+  mountMuseTermsRevocation(app, museTerms, requireAuth, requireVoicePerson)
+  app.use('*', requireAuth, requireVoicePerson, requireVoiceConsent(deps.consented))
+  const refuseWhileDeleting = createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+    if (await deps.deletionPending(c.get('userId'))) await refuseDeleted(c.get('userId'))
+    await next()
+  })
+
+  for (const path of [
+    '/keys/*',
+    '/speech',
+    '/realtime/*',
+    '/speech/*',
+    '/transcription',
+    '/dictation/*',
+    '/reserve/*',
+    '/bots',
+    '/bots/*',
+    '/audio-tools/*',
+  ])
+    app.use(path, refuseWhileDeleting)
+
+  // Once the month's estimate reaches the cap the person set, a new spend on their key is refused;
+  // a call already running goes on. Bots' audio tools and file transcription are not stopped here.
+  const costOn = () => settings.enabled && settings.cost === true
+
+  for (const path of [
+    '/speech',
+    '/speech/preview',
+    '/transcription',
+    '/relay/calls',
+    '/realtime/*',
+  ])
+    app.use(path, overCapGuard(costOn, deps.cost, deps.now))
+
+  const offered = () => ({ ...settings, audioTools: settings.audioTools && deps.botStorage() })
+  const offer = () => voiceRouteOffer(offered(), deps)
+
+  app.get('/capabilities', (c) => {
+    const voice = offer()
+
+    return c.json(voice ? { voice } : {})
+  })
+  const account = accountVoicesFor(deps)
+
+  mountReservePreferences(app, deps, offer, account)
+
+  if (deps.cost)
+    app.route(
+      '/cost',
+      voiceCostRoutes(costOn, { ...deps.cost, ownedBot: deps.ownedBot, now: deps.now }),
+    )
+
+  app.route('/bots', botVoiceRoutes(offer, { ...deps, account }))
+  app.route(
+    '/audio-tools',
+    audioToolRoutes(offer, { choices: deps.audioTools, ownedBot: deps.ownedBot }),
+  )
+  app.route(
+    '/speech/voices',
+    speechVoiceRoutes(
+      () => offer()?.speechVoices ?? [],
+      legacyVoiceProvider,
+      deps.choices,
+      account,
+    ),
+  )
+
+  app.put('/keys/:provider', requireEnabled, async (c) => {
+    const userId = c.get('userId')
+    const provider = voiceKeyProvider(c.req.param('provider'))
+
+    const allowed = gatewayVoiceProvider(provider)
+      ? hasCatalogVoiceProvider(offer()?.modelCatalog, provider)
+      : voiceCapabilities(offered(), deps.implemented, deps.now())?.keys.includes(provider)
+
+    if (!allowed) throw new AppError(404, 'not_found', 'Unknown voice provider')
+    const body = (await c.req.json().catch(() => null)) as { key?: unknown } | null
+    const key = voiceKeyText(body?.key)
+    const secret = deps.sealer.seal(key)
+
+    if ((await check(userId, provider, key)) === 'invalid') {
+      throw new AppError(422, 'voice_key_invalid', 'The provider did not accept this key')
+    }
+    const now = deps.now()
+    const entry = {
+      userId,
+      provider,
+      secret,
+      revision: randomUUID(),
+      last4: key.slice(-4),
+      status: 'ok' as const,
+      checkedAt: now,
+      updatedAt: now,
+    }
+
+    if (await deps.deletionPending(userId)) await refuseDeleted(userId)
+    await deps.store.put(entry)
+    // The deletion request may have landed while the provider checked the key.
+    if (await deps.deletionPending(userId)) await refuseDeleted(userId)
+
+    return c.json({ key: voiceKeyView(entry) })
+  })
+
+  app.post('/keys/:provider/test', requireEnabled, async (c) => {
+    const userId = c.get('userId')
+    const provider = voiceKeyProvider(c.req.param('provider'))
+
+    if (
+      (provider === 'meta' && !offer()?.keys.includes(provider)) ||
+      (gatewayVoiceProvider(provider) && !hasCatalogVoiceProvider(offer()?.modelCatalog, provider))
+    )
+      throw new AppError(404, 'not_found', 'Unknown voice provider')
+    const stored = await deps.store.get(userId, provider)
+
+    if (!stored) throw new AppError(404, 'voice_key_missing', 'No key saved for this provider')
+    const status = await check(userId, provider, deps.sealer.open(stored.secret))
+    const checkedAt = deps.now()
+
+    if (!(await deps.store.mark(userId, provider, stored.revision, status, checkedAt))) {
+      const current = await deps.store.get(userId, provider)
+
+      if (!current) throw new AppError(404, 'voice_key_missing', 'No key saved for this provider')
+
+      return c.json({ key: voiceKeyView(current) })
+    }
+
+    return c.json({ key: voiceKeyView({ ...stored, status, checkedAt }) })
+  })
+
+  mountSpeechRoute(app, settings, deps, {
+    offer,
+    providerOf: legacyVoiceProvider,
+    account,
+    markIfRefused,
+  })
+  mountRealtimeRoutes(app, settings, deps)
+  mountMuseTerms(
+    app,
+    requireEnabled,
+    () => offer()?.dictation?.providers.includes('meta') === true,
+    museTerms,
+  )
+  mountTranscriptionRoute(app, settings, deps, {
+    offer,
+    museTerms,
+    guard: requireEnabled,
+    reserve: (userId) =>
+      deps.store.reserve(`transcription:${userId}`, VOICE_TRANSCRIPTIONS_PER_HOUR, HOUR_MS),
+    markIfRefused,
+  })
+
+  return app
+}

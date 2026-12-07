@@ -1,0 +1,3 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+// The team route variables every project route reads, named once for the project routes.
+export type { TeamAuthVariables } from '@/middleware/auth'
